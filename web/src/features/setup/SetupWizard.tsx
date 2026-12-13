@@ -1,0 +1,200 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useCompleteSetup, useMounts, useSettings } from "../../api/hooks";
+import type { SettingsValues } from "../../api/types";
+import {
+  formatLibraryError,
+  LibraryManager,
+  type WizardLibrary,
+} from "../settings/LibraryManager";
+import { SettingsForm, unlockedSettingsPatch } from "../settings/SettingsForm";
+
+const STEPS = ["Check", "Libraries", "Scanning", "Access"] as const;
+
+export function SetupWizard() {
+  const navigate = useNavigate();
+  const settingsQuery = useSettings();
+  const rootMounts = useMounts("");
+  const completeSetup = useCompleteSetup();
+
+  const [step, setStep] = useState(0);
+  const [libraries, setLibraries] = useState<WizardLibrary[]>([]);
+  const [draft, setDraft] = useState<SettingsValues | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (settingsQuery.data && !draft) {
+      setDraft(settingsQuery.data.values);
+    }
+  }, [settingsQuery.data, draft]);
+
+  if (settingsQuery.isError) {
+    return (
+      <main className="gate-shell">
+        <section className="gate-card">
+          <h1>Setup</h1>
+          <div className="alert-error" role="alert">
+            {settingsQuery.error instanceof Error
+              ? settingsQuery.error.message
+              : "Failed to load settings"}
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (settingsQuery.isPending || !settingsQuery.data || !draft) {
+    return (
+      <main className="gate-shell">
+        <section className="gate-card">
+          <p className="muted">Loading setup…</p>
+        </section>
+      </main>
+    );
+  }
+
+  const locked = settingsQuery.data.locked;
+  const canAdvance = step !== 1 || libraries.length > 0;
+
+  const handleFinish = async () => {
+    setError(null);
+    try {
+      await completeSetup.mutateAsync({
+        settings: unlockedSettingsPatch(draft, locked),
+        libraries: libraries.map((l) => ({ path: l.path, label: l.label })),
+      });
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(formatLibraryError(err));
+    }
+  };
+
+  return (
+    <main className="gate-shell">
+      <section className="gate-card" style={{ maxWidth: 680 }}>
+        <h1>Model Shelf Setup</h1>
+
+        <ol
+          className="row"
+          style={{ listStyle: "none", margin: 0, padding: 0, gap: 6 }}
+          aria-label="Setup steps"
+        >
+          {STEPS.map((title, idx) => (
+            <li
+              key={title}
+              className="badge"
+              style={{
+                background: idx === step ? "var(--accent)" : "var(--sunk)",
+                color: idx === step ? "var(--bg)" : "var(--fg)",
+                padding: "4px 10px",
+              }}
+              aria-current={idx === step ? "step" : undefined}
+            >
+              {title}
+            </li>
+          ))}
+        </ol>
+
+        {error && (
+          <div className="alert-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {step === 0 && (
+          <div className="stack">
+            <div className="alert-ok">Database connected and ready.</div>
+            <dl
+              style={{
+                display: "grid",
+                gridTemplateColumns: "auto minmax(0, 1fr)",
+                gap: "6px 14px",
+                margin: 0,
+              }}
+            >
+              <dt className="muted">Database</dt>
+              <dd className="mono" style={{ margin: 0 }}>
+                {settingsQuery.data.database.host} / {settingsQuery.data.database.name}
+              </dd>
+              <dt className="muted">Mount base</dt>
+              <dd className="mono" style={{ margin: 0 }}>
+                {settingsQuery.data.mount_base}
+              </dd>
+              <dt className="muted">Mounted folders</dt>
+              <dd className="mono" style={{ margin: 0 }}>
+                {rootMounts.isPending
+                  ? "Checking…"
+                  : rootMounts.isError
+                    ? "Could not inspect mount base"
+                    : rootMounts.data.dirs.length > 0
+                      ? rootMounts.data.dirs.map((d) => d.name).join(", ")
+                      : "No subdirectories found"}
+              </dd>
+            </dl>
+            <p className="muted">
+              Model Shelf only reads files under your mount base; it never modifies or deletes your
+              3D model folders.
+            </p>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="stack">
+            <p className="muted">
+              Choose at least one folder under{" "}
+              <span className="mono">{settingsQuery.data.mount_base}</span> to scan as a library.
+            </p>
+            <LibraryManager
+              mode="wizard"
+              wizardLibraries={libraries}
+              onWizardChange={setLibraries}
+            />
+          </div>
+        )}
+
+        {step === 2 && (
+          <SettingsForm value={draft} locked={locked} onChange={setDraft} section="scanning" />
+        )}
+
+        {step === 3 && (
+          <SettingsForm value={draft} locked={locked} onChange={setDraft} section="access" />
+        )}
+
+        <div className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>
+          <button
+            type="button"
+            disabled={step === 0}
+            onClick={() => {
+              setError(null);
+              setStep((s) => s - 1);
+            }}
+          >
+            Back
+          </button>
+          {step < STEPS.length - 1 ? (
+            <button
+              type="button"
+              className="primary"
+              disabled={!canAdvance}
+              onClick={() => {
+                setError(null);
+                setStep((s) => s + 1);
+              }}
+            >
+              Next
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={completeSetup.isPending || libraries.length === 0}
+              onClick={() => void handleFinish()}
+            >
+              {completeSetup.isPending ? "Saving…" : "Finish"}
+            </button>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

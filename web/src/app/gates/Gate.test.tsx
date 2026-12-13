@@ -173,4 +173,27 @@ describe("Gate", () => {
     expect(await screen.findByText("Main App Content")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("redirects away from /setup to / when setup_completed is already true", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            status: "ok",
+            db: true,
+            setup_completed: true,
+            preview_max_mb: 150,
+            version: "dev",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    renderGate("/setup");
+    await waitFor(() => {
+      expect(screen.getByText("Main App Content")).toBeInTheDocument();
+    });
+  });
 });

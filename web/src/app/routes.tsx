@@ -1,4 +1,6 @@
 import { Route, Routes } from "react-router-dom";
+import { SettingsPage } from "../features/settings/SettingsPage";
+import { SetupWizard } from "../features/setup/SetupWizard";
 import { Gate } from "./gates/Gate";
 
 function Placeholder({ title }: { title: string }) {
@@ -18,7 +20,7 @@ export function AppRoutes() {
         path="/setup"
         element={
           <Gate allowSetup>
-            <Placeholder title="Setup Wizard" />
+            <SetupWizard />
           </Gate>
         }
       />
@@ -26,7 +28,7 @@ export function AppRoutes() {
         path="/settings"
         element={
           <Gate>
-            <Placeholder title="Settings" />
+            <SettingsPage />
           </Gate>
         }
       />

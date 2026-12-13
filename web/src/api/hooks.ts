@@ -51,14 +51,15 @@ export function useSettings() {
   });
 }
 
-export function useLibraries() {
+export function useLibraries(enabled = true) {
   const client = useApiClient();
   return useQuery({
     queryKey: queryKeys.libraries(),
     queryFn: async () => {
       const res = await client.get<{ libraries: Library[] }>("/api/libraries");
-      return res.libraries;
+      return res.libraries ?? [];
     },
+    enabled,
   });
 }
 
@@ -158,8 +159,11 @@ export function useCompleteSetup() {
   return useMutation({
     mutationFn: (payload: SetupPayload) =>
       client.send<{ completed: boolean }>("POST", "/api/setup", payload),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["health"] });
+    onSuccess: async () => {
+      qc.setQueriesData<Health>({ queryKey: ["health"] }, (prev) =>
+        prev ? { ...prev, setup_completed: true } : prev
+      );
+      await qc.invalidateQueries({ queryKey: ["health"] });
       void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
       void qc.invalidateQueries({ queryKey: queryKeys.settings() });
       void qc.invalidateQueries({ queryKey: queryKeys.scanStatus() });
@@ -218,6 +222,7 @@ export function useRemoveLibrary() {
     mutationFn: (id: number) => client.send<void>("POST", `/api/libraries/${id}/remove`),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
+      void qc.invalidateQueries({ queryKey: ["mounts"] });
       void qc.invalidateQueries({ queryKey: ["models"] });
       void qc.invalidateQueries({ queryKey: queryKeys.folders() });
       void qc.invalidateQueries({ queryKey: queryKeys.tags() });
@@ -237,6 +242,7 @@ export function useDeleteLibraryData() {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
+      void qc.invalidateQueries({ queryKey: ["mounts"] });
       void qc.invalidateQueries({ queryKey: ["models"] });
       void qc.invalidateQueries({ queryKey: queryKeys.folders() });
       void qc.invalidateQueries({ queryKey: queryKeys.tags() });

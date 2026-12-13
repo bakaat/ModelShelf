@@ -42,5 +42,9 @@ export function Gate({
     return <Navigate to="/setup" replace />;
   }
 
+  if (health.data.setup_completed && allowSetup) {
+    return <Navigate to="/" replace />;
+  }
+
   return <>{children}</>;
 }
