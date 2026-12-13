@@ -1,0 +1,98 @@
+# Per-project Devbox manifest. Copy this to a project's root as `.devbox.toml`.
+# CLI flags override image/resource/proxy/API-key choices here. Host-affecting
+# options declared in this file are shown and require an explicit approval on
+# startup.
+#
+# TOML NOTE: every key after a `[table]` header belongs to that table, so all
+# top-level keys below must come BEFORE the [image] and [resources] sections.
+
+# Homebrew formulae installed in the box before the startup command runs. These
+# run per-box, so anything heavy belongs in [image].provision instead.
+#packages = ["node@24", "go"]
+
+# Optional shell command, run in the project directory after boot. It is shown
+# in the approval prompt before it runs. Keep long-running development servers
+# out of this field unless you intentionally want the shell to wait for them.
+# start = ""
+
+# --- base image ------------------------------------------------------------
+# Shorthand form — use this when you only need to pick a base image:
+#   image = "ubuntu-24.04"
+#
+# Table form, when the project needs a digest or its own baked-in toolchain:
+[image]
+# A Lima template name, a template:// URL, a *.yaml Lima config, or a path/URL
+# to a *.qcow2 / *.img / *.raw image.
+location = "ubuntu-24.04"
+
+# Optional, for qcow2/URL images.
+# digest = "sha512:…"
+
+# Optional root script baked into the golden. It runs ONCE at golden build time,
+# after devbox's base packages and before Homebrew — not per box — so this is
+# where a heavy distro toolchain belongs. Use a single-quoted ''' string when the
+# script contains backslash escapes: a """ string would interpret them.
+provision = '''
+apt-get update
+apt-get install -y bubblewrap socat
+'''
+
+# Optional user-mode script, baked into the golden after Homebrew and the AI
+# CLIs are installed, so it can use them.
+provision_user = '''
+set -euo pipefail
+
+# No ssh-agent at golden build time; claude clones marketplaces via SSH by default.
+git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+# `marketplace add repo#ref` uses `git clone --branch`, which rejects SHAs.
+# Fetch the exact commit ourselves and register it as a local marketplace.
+pin_marketplace() {
+  local dir="$HOME/.claude-marketplaces/${1##*/}"
+  git init -q "$dir"
+  git -C "$dir" fetch -q --depth 1 "https://github.com/$1" "$2"
+  git -C "$dir" checkout -q FETCH_HEAD
+  claude plugin marketplace add "$dir"
+}
+
+claude plugin marketplace add anthropics/claude-plugins-official
+pin_marketplace JuliusBrussee/caveman d262ab3882952a59312ff3537cd86d894523c5ab
+pin_marketplace foobarto/cairn d77815b0d97752553c8634ed8bd01158839d8deb
+
+claude plugin install gopls-lsp@claude-plugins-official -y
+claude plugin install superpowers@claude-plugins-official -y
+claude plugin install caveman@caveman -y
+claude plugin install cairn@cairn -y
+
+brew install node@24 go@1.26 semgrep gitleaks trivy gosec govulncheck gopls
+'''
+
+# Custom provisioning changes the golden's identity, so one project can never
+# silently redefine the golden another project clones from. Editing either
+# script means the next run builds a new golden; clean up the old one with
+# `devbox destroy --goldens`.
+
+# --- resources -------------------------------------------------------------
+# Precedence: CLI flags > this file > ~/.config/devbox/config.toml > built-in
+# defaults (4 CPUs, 6GiB memory, 100GiB disk).
+[resources]
+cpus = 4
+memory = "4GiB" # Cuz Paulius will run out of RAM
+# Disk is a ceiling, not an allocation: Lima's qcow2 is sparse, so this costs
+# only what is actually written. It is also grow-only — qcow2 cannot shrink.
+disk = "100GiB"
+
+
+# --- grants ----------------------------------------------------------------
+# Each grant is listed in the approval prompt. Keys here replace the base
+# policy's. Uncomment only what the project genuinely needs.
+[grants]
+ai_proxy = true                      # host AI logins via the proxy; or a proxy URL
+# github = true                        # host GitHub login for gh — a separate grant
+# ssh_agent = true
+# agent_config = false # known setting fields only, never auth files
+# api_keys = true                      # or "/path/to/api-keys.env"
+# host_credentials = true              # copies host AI credential files
+egress = "audit"                     # "open" (default) or "audit"
+mounts = ["/Users/baczi/Private/foobarto/devbox"]
+# copies = ["~/.netrc", "./tooling:~/tooling"]
