@@ -291,17 +291,19 @@ func (s *Store) MarkMissing(ctx context.Context, scanID, rootID int64) (int, err
 type ImageFile struct {
 	ID    int64
 	Root  string // library root path
-	Rel   string // path relative to Root: model rel_path + "/" + file rel_path
+	Rel   string // path relative to Root: model rel_path joined with file rel_path
 	Size  int64
 	MTime time.Time
+	// ThumbKey is the stored key, "" when none.
+	ThumbKey string
 }
 
-// ImagesWithoutThumb returns the images of present models of a library that
-// have no thumbnail key yet, ordered by file ID.
-func (s *Store) ImagesWithoutThumb(ctx context.Context, rootID int64) ([]ImageFile, error) {
-	rows, err := s.Pool.Query(ctx, `select f.id, r.path, m.rel_path || '/' || f.rel_path, f.size, f.mtime
+// ImagesForThumbs returns all images of present models of a library, ordered
+// by file ID.
+func (s *Store) ImagesForThumbs(ctx context.Context, rootID int64) ([]ImageFile, error) {
+	rows, err := s.Pool.Query(ctx, `select f.id, r.path, m.rel_path, f.rel_path, f.size, f.mtime, coalesce(f.thumb_key, '')
 		from files f join models m on m.id = f.model_id join library_roots r on r.id = m.root_id
-		where m.root_id = $1 and m.status = 'present' and f.kind = 'image' and f.thumb_key is null
+		where m.root_id = $1 and m.status = 'present' and f.kind = 'image'
 		order by f.id`, rootID)
 	if err != nil {
 		return nil, err
@@ -310,9 +312,11 @@ func (s *Store) ImagesWithoutThumb(ctx context.Context, rootID int64) ([]ImageFi
 	var out []ImageFile
 	for rows.Next() {
 		var f ImageFile
-		if err := rows.Scan(&f.ID, &f.Root, &f.Rel, &f.Size, &f.MTime); err != nil {
+		var modelRel, fileRel string
+		if err := rows.Scan(&f.ID, &f.Root, &modelRel, &fileRel, &f.Size, &f.MTime, &f.ThumbKey); err != nil {
 			return nil, err
 		}
+		f.Rel = path.Join(modelRel, fileRel)
 		out = append(out, f)
 	}
 	return out, rows.Err()

@@ -200,4 +200,3 @@ func (s *Store) DeleteLibraryData(ctx context.Context, id int64) (DeleteCounts, 
 	}
 	return c, nil
 }
-

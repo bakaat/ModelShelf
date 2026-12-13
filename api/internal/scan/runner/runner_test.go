@@ -279,8 +279,8 @@ func TestRescanIsIdempotent(t *testing.T) {
 	if got := fileSnap(); got != files {
 		t.Errorf("files rewritten:\n%s\n%s", files, got)
 	}
-	if f.thumbs.count() != calls {
-		t.Errorf("thumbs re-enqueued for unchanged model")
+	if f.thumbs.count() <= calls {
+		t.Errorf("images not re-offered to the thumbnailer (missing files must regenerate)")
 	}
 	if n := f.count(t, `select count(*) from models where last_seen_scan_id=$1`, second.ID); n != 3 {
 		t.Errorf("last_seen updated on %d models", n)
@@ -712,8 +712,22 @@ func TestThumbnailRetriedWhenKeyMissing(t *testing.T) {
 	if n := f.count(t, `select count(*) from files where kind='image' and thumb_key is not null`); n != 1 {
 		t.Errorf("keys = %d, want 1", n)
 	}
-	f.run(t) // key kept: no further calls
-	if f.thumbs.count() != calls+1 {
-		t.Errorf("re-enqueued image that has a key")
+	// Key stored but thumbnail file lost: the image is offered again, the
+	// unchanged key is not rewritten.
+	var xmin string
+	q := `select xmin::text from files where kind='image'`
+	if err := f.st.Pool.QueryRow(context.Background(), q).Scan(&xmin); err != nil {
+		t.Fatal(err)
+	}
+	f.run(t)
+	if f.thumbs.count() != calls+2 {
+		t.Errorf("calls = %d, want %d: stored-key image must be re-enqueued", f.thumbs.count(), calls+2)
+	}
+	var after string
+	if err := f.st.Pool.QueryRow(context.Background(), q).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != xmin {
+		t.Errorf("unchanged key rewritten")
 	}
 }

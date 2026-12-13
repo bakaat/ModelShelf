@@ -247,14 +247,14 @@ func detectRoot(root string, generic []string, log *slog.Logger) ([]detect.Model
 	return models, nil
 }
 
-// thumbnail enqueues every image of the library's present models that has no
-// thumbnail key, so a failed enqueue is retried on the next scan. Failures are
-// logged and never fail the scan.
+// thumbnail enqueues every image of the library's present models. The service
+// returns at once for thumbnails that exist, so only missing ones regenerate
+// (after a failure or restart). Failures are logged and never fail the scan.
 func (r *Runner) thumbnail(ctx context.Context, rootID int64, log *slog.Logger) {
 	if r.Thumbs == nil {
 		return
 	}
-	imgs, err := r.Store.ImagesWithoutThumb(ctx, rootID)
+	imgs, err := r.Store.ImagesForThumbs(ctx, rootID)
 	if err != nil {
 		log.Warn("list images for thumbnails", "err", err)
 		return
@@ -263,6 +263,9 @@ func (r *Runner) thumbnail(ctx context.Context, rootID int64, log *slog.Logger) 
 		key, err := r.Thumbs.Enqueue(ctx, f.Root, f.Rel, f.Size, f.MTime)
 		if err != nil {
 			log.Warn("thumbnail enqueue failed", "file", f.ID, "err", err)
+			continue
+		}
+		if key == f.ThumbKey {
 			continue
 		}
 		if err := r.Store.SetThumbKey(ctx, f.ID, key); err != nil {

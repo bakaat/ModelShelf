@@ -154,8 +154,8 @@ func TestGenerateRejectsHugeImage(t *testing.T) {
 	if _, err := os.Stat(s.Path(k)); err == nil {
 		t.Error("thumbnail written for huge image")
 	}
-	if !strings.Contains(lb.String(), "level=WARN") {
-		t.Errorf("no warning logged: %q", lb.String())
+	if !strings.Contains(lb.String(), "level=WARN") || !strings.Contains(lb.String(), "image too large") {
+		t.Errorf("pixel check did not reject: %q", lb.String())
 	}
 }
 
@@ -209,7 +209,6 @@ func TestKeyChangesWithMtime(t *testing.T) {
 
 func TestEnqueueBlocksWhenFullAndHonoursContext(t *testing.T) {
 	s, _ := newSvc(t, 1)
-	s.Close() // no workers: queue only fills
 	s2 := &Service{Dir: s.Dir, Workers: 1, queue: make(chan job, 1), done: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -218,5 +217,76 @@ func TestEnqueueBlocksWhenFullAndHonoursContext(t *testing.T) {
 	}
 	if _, err := s2.Enqueue(ctx, "/nope", "b.png", 1, time.Now()); err != context.DeadlineExceeded {
 		t.Errorf("err = %v, want deadline exceeded", err)
+	}
+}
+
+func TestSourceSizeCap(t *testing.T) {
+	root := t.TempDir()
+	var pb bytes.Buffer
+	_ = png.Encode(&pb, testImage(20, 20))
+	write(t, filepath.Join(root, "a.png"), pb.Bytes())
+	s, lb := newSvc(t, 1)
+	s.MaxSourceBytes = int64(pb.Len()) - 1
+	k, err := s.Enqueue(context.Background(), root, "a.png", int64(pb.Len()), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Wait()
+	if _, err := os.Stat(s.Path(k)); err == nil {
+		t.Error("thumbnail written for oversize file")
+	}
+	if !strings.Contains(lb.String(), "image file too large") {
+		t.Errorf("log: %q", lb.String())
+	}
+}
+
+func TestAnimatedGIFUsesFirstFrame(t *testing.T) {
+	root := t.TempDir()
+	red := image.NewPaletted(image.Rect(0, 0, 100, 50), color.Palette{color.RGBA{255, 0, 0, 255}, color.White})
+	blue := image.NewPaletted(image.Rect(0, 0, 100, 50), color.Palette{color.RGBA{0, 0, 255, 255}, color.White})
+	var gb bytes.Buffer
+	if err := gif.EncodeAll(&gb, &gif.GIF{Image: []*image.Paletted{red, blue}, Delay: []int{1, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(root, "anim.gif"), gb.Bytes())
+	s, _ := newSvc(t, 1)
+	k, _ := s.Enqueue(context.Background(), root, "anim.gif", int64(gb.Len()), time.Now())
+	s.Wait()
+	f, err := os.Open(s.Path(k))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	img, err := jpeg.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _, b, _ := img.At(50, 25).RGBA()
+	if r>>8 < 200 || b>>8 > 80 {
+		t.Errorf("not first (red) frame: r=%d b=%d", r>>8, b>>8)
+	}
+}
+
+func TestEnqueueAfterClose(t *testing.T) {
+	s, _ := newSvc(t, 1)
+	s.Close()
+	_, err := s.Enqueue(context.Background(), "/x", "a.png", 1, time.Now())
+	if err == nil || err.Error() != "thumbs: service closed" {
+		t.Errorf("err = %v", err)
+	}
+	s.Wait() // must not hang
+}
+
+func TestNewRemovesStaleTmp(t *testing.T) {
+	dp := t.TempDir()
+	write(t, filepath.Join(dp, "thumbs", "abc.123.tmp"), []byte("x"))
+	write(t, filepath.Join(dp, "thumbs", "keep.jpg"), []byte("x"))
+	s := New(dp, 1, nil)
+	defer s.Close()
+	if _, err := os.Stat(filepath.Join(dp, "thumbs", "abc.123.tmp")); err == nil {
+		t.Error("tmp not removed")
+	}
+	if _, err := os.Stat(filepath.Join(dp, "thumbs", "keep.jpg")); err != nil {
+		t.Error("jpg removed")
 	}
 }
