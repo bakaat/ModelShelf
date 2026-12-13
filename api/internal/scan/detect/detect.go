@@ -4,6 +4,7 @@ package detect
 
 import (
 	"io/fs"
+	"modelshelf/api/internal/fsafe"
 	"path"
 	"sort"
 	"strings"
@@ -33,14 +34,6 @@ type Warning struct {
 	Msg  string
 }
 
-func ignored(name string) bool {
-	switch name {
-	case ".DS_Store", "Thumbs.db", "@eaDir", "#recycle":
-		return true
-	}
-	return strings.HasPrefix(name, ".")
-}
-
 type rec struct {
 	dir  string // library-relative dir holding the file
 	path string // library-relative file path
@@ -65,7 +58,7 @@ func Detect(fsys fs.FS, generic []string) ([]ModelDir, []Warning, error) {
 		if p == "." {
 			return nil
 		}
-		if ignored(d.Name()) {
+		if fsafe.Ignored(d.Name()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

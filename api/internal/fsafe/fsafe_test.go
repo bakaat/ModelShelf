@@ -2,8 +2,11 @@ package fsafe
 
 import (
 	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -109,5 +112,101 @@ func TestOverlaps(t *testing.T) {
 		if got := Overlaps(c.a, c.b); got != c.want {
 			t.Errorf("Overlaps(%q,%q)=%v want %v", c.a, c.b, got, c.want)
 		}
+	}
+}
+
+func mustWrite(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenOK(t *testing.T) {
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(root, "M", "a b#%.stl"), "solid")
+	f, fi, err := Open(root, "M/a b#%.stl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f) // file must stay valid after the Root is closed
+	if err != nil || string(b) != "solid" || fi.Size() != 5 {
+		t.Fatalf("read %q, %v, size %d", b, err, fi.Size())
+	}
+}
+
+func TestOpenRejectsSymlinkFinal(t *testing.T) {
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(t.TempDir(), "secret"), "x")
+	outside := t.TempDir()
+	mustWrite(t, filepath.Join(outside, "secret"), "x")
+	if err := os.Symlink(filepath.Join(outside, "secret"), filepath.Join(root, "l.stl")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Open(root, "l.stl"); !errors.Is(err, ErrOutside) {
+		t.Fatalf("err = %v, want ErrOutside", err)
+	}
+}
+
+func TestOpenRejectsSymlinkMiddle(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	mustWrite(t, filepath.Join(outside, "x"), "x")
+	if err := os.MkdirAll(filepath.Join(root, "a"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "a", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Open(root, "a/link/x"); !errors.Is(err, ErrOutside) {
+		t.Fatalf("err = %v, want ErrOutside", err)
+	}
+}
+
+func TestOpenRejectsFIFO(t *testing.T) {
+	root := t.TempDir()
+	if err := syscall.Mkfifo(filepath.Join(root, "p.stl"), 0o600); err != nil {
+		t.Skip("mkfifo unsupported:", err)
+	}
+	if _, _, err := Open(root, "p.stl"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want ErrNotExist", err)
+	}
+}
+
+func TestOpenNotDir(t *testing.T) {
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(root, "M", "a.stl"), "x")
+	if _, _, err := Open(root, "M/a.stl/x"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want ErrNotExist", err)
+	}
+}
+
+func TestOpenRejectsDirectory(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "d"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Open(root, "d"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want ErrNotExist", err)
+	}
+}
+
+func TestOpenNUL(t *testing.T) {
+	if _, _, err := Open(t.TempDir(), "a\x00b"); !errors.Is(err, ErrOutside) {
+		t.Fatalf("err = %v, want ErrOutside", err)
+	}
+}
+
+func TestListDirsRejectsSymlinkRel(t *testing.T) {
+	base := t.TempDir()
+	if err := os.Symlink(t.TempDir(), filepath.Join(base, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ListDirs(base, "link"); !errors.Is(err, ErrOutside) {
+		t.Fatalf("err = %v, want ErrOutside", err)
 	}
 }
