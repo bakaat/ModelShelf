@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"modelshelf/api/internal/fsafe"
@@ -22,9 +23,9 @@ import (
 	"modelshelf/api/internal/store"
 )
 
-// lockKey is the Postgres advisory lock that allows one scan at a time,
-// across api replicas too.
-const lockKey int64 = 7_000_001
+// DefaultLockKey is the Postgres advisory lock that allows one scan at a
+// time, across api replicas too.
+const DefaultLockKey int64 = 7_000_001
 
 // ErrBusy means another scan holds the scan lock.
 var ErrBusy = errors.New("scan already running")
@@ -34,15 +35,34 @@ type Thumbnailer interface {
 	Enqueue(ctx context.Context, absPath string, size int64, mtime time.Time) (key string, err error)
 }
 
-// Runner scans libraries. Thumbs may be nil.
+// Runner scans libraries. Thumbs may be nil; a nil Log means slog.Default().
 type Runner struct {
 	Store    *store.Store
 	Settings *settings.Store
 	Thumbs   Thumbnailer
 	Log      *slog.Logger
+	// LockKey is the advisory lock key; 0 means DefaultLockKey.
+	LockKey int64
+
+	// beforeLibrary, when set, runs before each library is synced (test seam).
+	beforeLibrary func(id int64)
 }
 
-// Run scans the given active libraries (nil = all active) and returns when
+func (r *Runner) log() *slog.Logger {
+	if r.Log == nil {
+		return slog.Default()
+	}
+	return r.Log
+}
+
+func (r *Runner) lockKey() int64 {
+	if r.LockKey == 0 {
+		return DefaultLockKey
+	}
+	return r.LockKey
+}
+
+// Run scans the given active libraries (empty = all active) and returns when
 // the scan is done. It returns ErrBusy when another scan is running.
 func (r *Runner) Run(ctx context.Context, libraryIDs []int64) (int64, error) {
 	conn, id, err := r.begin(ctx)
@@ -73,7 +93,7 @@ func (r *Runner) begin(ctx context.Context) (*pgxpool.Conn, int64, error) {
 		return nil, 0, err
 	}
 	var ok bool
-	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, lockKey).Scan(&ok); err != nil {
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, r.lockKey()).Scan(&ok); err != nil {
 		conn.Release()
 		return nil, 0, err
 	}
@@ -92,9 +112,9 @@ func (r *Runner) begin(ctx context.Context) (*pgxpool.Conn, int64, error) {
 func (r *Runner) unlock(conn *pgxpool.Conn) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := conn.Exec(ctx, `select pg_advisory_unlock($1)`, lockKey); err != nil {
+	if _, err := conn.Exec(ctx, `select pg_advisory_unlock($1)`, r.lockKey()); err != nil {
 		// Closing the session drops its locks; the pool discards the conn.
-		r.Log.Warn("scan lock unlock failed; closing connection", "err", err)
+		r.log().Warn("scan lock unlock failed; closing connection", "err", err)
 		_ = conn.Conn().Close(ctx)
 	}
 	conn.Release()
@@ -111,12 +131,12 @@ func (r *Runner) execute(ctx context.Context, conn *pgxpool.Conn, id int64, libr
 		st.Error = joinNonEmpty(st.Error, err.Error())
 	}
 	if ferr := r.Store.FinishScan(context.WithoutCancel(ctx), id, st); ferr != nil {
-		r.Log.Error("record scan result", "scan", id, "err", ferr)
+		r.log().Error("record scan result", "scan", id, "err", ferr)
 		if err == nil {
 			err = ferr
 		}
 	}
-	r.Log.Info("scan finished", "scan", id, "status", st.Status, "found", st.ModelsFound,
+	r.log().Info("scan finished", "scan", id, "status", st.Status, "found", st.ModelsFound,
 		"new", st.ModelsNew, "missing", st.ModelsMissing, "duration", time.Since(start).Round(time.Millisecond))
 	return err
 }
@@ -140,10 +160,18 @@ func (r *Runner) scan(ctx context.Context, id int64, libraryIDs []int64) (store.
 	}
 	var unreachable []string
 	for _, lib := range libs {
-		if libraryIDs != nil && !slices.Contains(libraryIDs, lib.ID) {
+		if len(libraryIDs) > 0 && !slices.Contains(libraryIDs, lib.ID) {
 			continue
 		}
+		if r.beforeLibrary != nil {
+			r.beforeLibrary(lib.ID)
+		}
 		reached, err := r.scanLibrary(ctx, id, lib, eff.Values.ModelSubdirNames, &st)
+		if isGone(err) {
+			// Removed or deleted since the list was read: not a scan failure.
+			r.log().Info("library skipped: removed during scan", "library", lib.ID)
+			continue
+		}
 		if err != nil {
 			return st, fmt.Errorf("library %d: %w", lib.ID, err)
 		}
@@ -163,7 +191,7 @@ func (r *Runner) scan(ctx context.Context, id int64, libraryIDs []int64) (store.
 // scanLibrary syncs one library into st. It returns false, and leaves the
 // library's models untouched, when the root is unreachable.
 func (r *Runner) scanLibrary(ctx context.Context, id int64, lib store.Library, generic []string, st *store.ScanStatus) (bool, error) {
-	log := r.Log.With("library", lib.ID)
+	log := r.log().With("library", lib.ID)
 	models, err := detectRoot(lib.Path, generic, log)
 	if err != nil {
 		log.Warn("library unreachable", "err", err)
@@ -187,6 +215,14 @@ func (r *Runner) scanLibrary(ctx context.Context, id int64, lib store.Library, g
 		"reappeared", res.Reappeared, "missing", missing)
 	r.thumbnail(ctx, lib.Path, append(res.NewIDs, res.ChangedIDs...), log)
 	return true, nil
+}
+
+// isGone reports whether err means the library row is no longer active or
+// no longer exists.
+func isGone(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.Is(err, store.ErrNotFound) ||
+		(errors.As(err, &pgErr) && pgErr.Code == "23503") // foreign_key_violation
 }
 
 var errEmptyRoot = errors.New("library root is empty")

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -34,6 +35,8 @@ type existingModel struct {
 // found by scan scanID. Models whose (path, size, mtime) file set is unchanged
 // only get last_seen_scan_id updated; missing models that are found again are
 // marked present. It does not mark anything missing (see MarkMissing).
+// It returns ErrNotFound, writing nothing, when the root no longer exists or
+// is not active.
 func (s *Store) SyncLibrary(ctx context.Context, scanID, rootID int64, models []detect.ModelDir) (SyncResult, error) {
 	var res SyncResult
 	tx, err := s.Pool.Begin(ctx)
@@ -41,6 +44,16 @@ func (s *Store) SyncLibrary(ctx context.Context, scanID, rootID int64, models []
 		return res, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	// The share lock keeps the root from being removed or deleted until commit.
+	var state string
+	err = tx.QueryRow(ctx, `select state from library_roots where id = $1 for share`, rootID).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && state != "active") {
+		return res, ErrNotFound
+	}
+	if err != nil {
+		return res, err
+	}
 
 	folders, err := syncFolders(ctx, tx, rootID, models)
 	if err != nil {
@@ -261,10 +274,12 @@ func writeFiles(ctx context.Context, tx pgx.Tx, modelID int64, files []detect.Fi
 }
 
 // MarkMissing marks the root's present models that scan scanID did not see as
-// missing and returns how many it marked.
+// missing and returns how many it marked. It marks nothing when the root is
+// not active.
 func (s *Store) MarkMissing(ctx context.Context, scanID, rootID int64) (int, error) {
 	tag, err := s.Pool.Exec(ctx, `update models set status = 'missing', missing_since = now()
-		where root_id = $1 and status = 'present' and last_seen_scan_id is distinct from $2`,
+		where root_id = $1 and status = 'present' and last_seen_scan_id is distinct from $2
+			and exists (select 1 from library_roots where id = $1 and state = 'active')`,
 		rootID, scanID)
 	if err != nil {
 		return 0, err

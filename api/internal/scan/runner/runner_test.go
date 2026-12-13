@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"io"
 	"log/slog"
 	"os"
@@ -59,10 +60,19 @@ func newFixture(t *testing.T) *fixture {
 			Settings: settings.NewStore(pool, func(string) string { return "" }),
 			Thumbs:   th,
 			Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+			LockKey:  testLockKey(t),
 		},
 		st:     st,
 		thumbs: th,
 	}
+}
+
+// testLockKey gives each test its own advisory lock key so tests in other
+// packages holding the real key cannot make these scans busy.
+func testLockKey(t *testing.T) int64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte("runner_test/" + t.Name()))
+	return int64(h.Sum64() >> 1)
 }
 
 func write(t *testing.T, root string, rels ...string) {
@@ -475,13 +485,12 @@ func TestScanSkipsRemovedLibrary(t *testing.T) {
 func TestScanLockSingleRunner(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	write(t, t.TempDir(), "M/x.stl")
 	conn, err := f.st.Pool.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, `select pg_advisory_lock(7000001)`); err != nil {
+	if _, err := conn.Exec(ctx, `select pg_advisory_lock($1)`, f.r.LockKey); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.r.Start(ctx, nil); !errors.Is(err, ErrBusy) {
@@ -493,7 +502,7 @@ func TestScanLockSingleRunner(t *testing.T) {
 	if n := f.count(t, `select count(*) from scans`); n != 0 {
 		t.Errorf("scans rows = %d", n)
 	}
-	if _, err := conn.Exec(ctx, `select pg_advisory_unlock(7000001)`); err != nil {
+	if _, err := conn.Exec(ctx, `select pg_advisory_unlock($1)`, f.r.LockKey); err != nil {
 		t.Fatal(err)
 	}
 
@@ -580,5 +589,82 @@ func TestSchedulerRunsAndStops(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("scheduler did not stop")
+	}
+}
+
+func TestDefaultLockKey(t *testing.T) {
+	if got := (&Runner{}).lockKey(); got != 7_000_001 {
+		t.Errorf("default lock key = %d", got)
+	}
+	if got := (&Runner{LockKey: 42}).lockKey(); got != 42 {
+		t.Errorf("lock key = %d", got)
+	}
+}
+
+func TestNilLogDefaults(t *testing.T) {
+	f := newFixture(t)
+	f.r.Log = nil
+	root := t.TempDir()
+	write(t, root, "M/x.stl")
+	f.addLib(t, root)
+	if st := f.run(t); st.Status != "ok" || st.ModelsNew != 1 {
+		t.Fatalf("scan %+v", st)
+	}
+}
+
+func TestEmptyLibraryIDsMeansAll(t *testing.T) {
+	f := newFixture(t)
+	a, b := t.TempDir(), t.TempDir()
+	write(t, a, "A1/x.stl")
+	write(t, b, "B1/y.stl")
+	f.addLib(t, a)
+	f.addLib(t, b)
+	if _, err := f.r.Run(context.Background(), []int64{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, `select count(*) from models where status='present'`); n != 2 {
+		t.Errorf("present models = %d, want 2", n)
+	}
+}
+
+func TestLibraryRemovedMidScan(t *testing.T) {
+	for name, drop := range map[string]func(*store.Store, int64) error{
+		"removed": func(s *store.Store, id int64) error { return s.RemoveLibrary(context.Background(), id) },
+		"deleted": func(s *store.Store, id int64) error {
+			_, err := s.DeleteLibraryData(context.Background(), id)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			a, b := t.TempDir(), t.TempDir()
+			write(t, a, "A1/x.stl")
+			write(t, b, "B1/y.stl", "B2/z.stl")
+			libA, libB := f.addLib(t, a), f.addLib(t, b)
+			f.run(t)
+
+			// B changes on disk, then disappears from the DB mid-scan.
+			if err := os.RemoveAll(filepath.Join(b, "B1")); err != nil {
+				t.Fatal(err)
+			}
+			write(t, a, "A2/w.stl")
+			f.r.beforeLibrary = func(id int64) {
+				if id == libB {
+					if err := drop(f.st, libB); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			st := f.run(t)
+			if st.Status != "ok" || st.ModelsNew != 1 || st.ModelsMissing != 0 {
+				t.Fatalf("scan %+v", st)
+			}
+			if n := len(f.models(t, libA)); n != 2 {
+				t.Errorf("library A models = %d, want 2", n)
+			}
+			if n := f.count(t, `select count(*) from models where root_id=$1 and status<>'present'`, libB); n != 0 {
+				t.Errorf("library B models marked missing: %d", n)
+			}
+		})
 	}
 }
