@@ -1,0 +1,200 @@
+import { useMemo } from "react";
+import { useFolders, useLibraries, useMissing, useTags } from "../../api/hooks";
+import type { FolderNode, ListModelsQuery } from "../../api/types";
+
+export interface FilterRailProps {
+  query: ListModelsQuery;
+  onChange: (patch: Partial<ListModelsQuery>) => void;
+}
+
+function FolderBranch({
+  node,
+  depth,
+  activeLibrary,
+  activeFolder,
+  libraryLabels,
+  onSelect,
+}: {
+  node: FolderNode;
+  depth: number;
+  activeLibrary?: number;
+  activeFolder?: string;
+  libraryLabels: Map<number, string>;
+  onSelect: (libraryId: number, folder: string) => void;
+}) {
+  const isSelected =
+    activeLibrary === node.library_id && (activeFolder ?? "") === node.path;
+  const label = node.path
+    ? node.path.split("/").pop() ?? node.path
+    : libraryLabels.get(node.library_id) ?? `Library #${node.library_id}`;
+
+  return (
+    <>
+      <li>
+        <button
+          type="button"
+          className={`tree-btn${isSelected ? " on" : ""}`}
+          aria-current={isSelected ? "true" : undefined}
+          style={{ paddingLeft: 6 + depth * 12 }}
+          onClick={() => onSelect(node.library_id, node.path)}
+        >
+          <span className="tree-label">{label}</span>
+          <span className="n">{node.count}</span>
+        </button>
+      </li>
+      {node.children.map((child) => (
+        <FolderBranch
+          key={`${child.library_id}:${child.path}`}
+          node={child}
+          depth={depth + 1}
+          activeLibrary={activeLibrary}
+          activeFolder={activeFolder}
+          libraryLabels={libraryLabels}
+          onSelect={onSelect}
+        />
+      ))}
+    </>
+  );
+}
+
+export function FilterRail({ query, onChange }: FilterRailProps) {
+  const folders = useFolders();
+  const libraries = useLibraries();
+  const tags = useTags();
+  const missing = useMissing();
+
+  const libraryLabels = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const lib of libraries.data ?? []) {
+      map.set(lib.id, lib.label || lib.rel_path || lib.path);
+    }
+    return map;
+  }, [libraries.data]);
+
+  const selectedTags = useMemo(() => query.tags ?? [], [query.tags]);
+  const selectedLower = useMemo(
+    () => new Set(selectedTags.map((t) => t.toLowerCase())),
+    [selectedTags]
+  );
+  const missingCount = missing.data?.length ?? 0;
+
+  const toggleTag = (name: string) => {
+    const lower = name.toLowerCase();
+    const next = selectedLower.has(lower)
+      ? selectedTags.filter((t) => t.toLowerCase() !== lower)
+      : [...selectedTags, name];
+    onChange({ tags: next.length > 0 ? next : undefined });
+  };
+
+  const allFoldersActive = !query.library && !query.folder;
+
+  return (
+    <aside className="rail" aria-label="Filters">
+      <div>
+        <h4>Folders</h4>
+        <ul className="tree">
+          <li>
+            <button
+              type="button"
+              className={`tree-btn${allFoldersActive ? " on" : ""}`}
+              aria-current={allFoldersActive ? "true" : undefined}
+              onClick={() => onChange({ library: undefined, folder: undefined })}
+            >
+              <span className="tree-label">All folders</span>
+            </button>
+          </li>
+          {(folders.data ?? []).map((node) => (
+            <FolderBranch
+              key={`${node.library_id}:${node.path}`}
+              node={node}
+              depth={0}
+              activeLibrary={query.library}
+              activeFolder={query.folder}
+              libraryLabels={libraryLabels}
+              onSelect={(library, folder) =>
+                onChange({ library, folder: folder || undefined })
+              }
+            />
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <h4>Printed</h4>
+        <div className="seg" role="group" aria-label="Printed filter">
+          <button
+            type="button"
+            className={query.printed === undefined ? "on" : ""}
+            aria-pressed={query.printed === undefined}
+            onClick={() => onChange({ printed: undefined })}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            className={query.printed === true ? "on" : ""}
+            aria-pressed={query.printed === true}
+            onClick={() => onChange({ printed: true })}
+          >
+            Printed
+          </button>
+          <button
+            type="button"
+            className={query.printed === false ? "on" : ""}
+            aria-pressed={query.printed === false}
+            onClick={() => onChange({ printed: false })}
+          >
+            Not yet
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h4>Tags</h4>
+        <div className="chips">
+          {(tags.data ?? []).length === 0 && (
+            <span className="muted" style={{ fontSize: 12 }}>
+              No tags yet
+            </span>
+          )}
+          {(tags.data ?? []).map((t) => {
+            const on = selectedLower.has(t.name.toLowerCase());
+            return (
+              <button
+                key={t.name}
+                type="button"
+                className={`chip${on ? " on" : ""}`}
+                aria-pressed={on}
+                onClick={() => toggleTag(t.name)}
+              >
+                {t.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <h4>Status</h4>
+        <div className="seg" role="group" aria-label="Status filter">
+          <button
+            type="button"
+            className={query.status !== "missing" ? "on" : ""}
+            aria-pressed={query.status !== "missing"}
+            onClick={() => onChange({ status: "present" })}
+          >
+            Present
+          </button>
+          <button
+            type="button"
+            className={query.status === "missing" ? "on" : ""}
+            aria-pressed={query.status === "missing"}
+            onClick={() => onChange({ status: "missing" })}
+          >
+            Missing{missingCount > 0 ? ` (${missingCount})` : ""}
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

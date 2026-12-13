@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router-dom";
+import { ListPage } from "../features/list/ListPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { SetupWizard } from "../features/setup/SetupWizard";
 import { Gate } from "./gates/Gate";
@@ -52,7 +53,7 @@ export function AppRoutes() {
         path="*"
         element={
           <Gate>
-            <Placeholder title="Model Shelf" />
+            <ListPage />
           </Gate>
         }
       />
