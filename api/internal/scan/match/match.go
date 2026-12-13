@@ -28,19 +28,24 @@ func FingerprintOf(files []detect.FileEntry) Fingerprint {
 	return fp
 }
 
-// Jaccard returns the multiset similarity sum(min)/sum(max); 0 when both are empty.
-func Jaccard(a, b Fingerprint) float64 {
-	var minSum, maxSum int
+// Overlap returns the multiset sizes sum(min) and sum(max) of a and b.
+func Overlap(a, b Fingerprint) (matched, total int) {
 	for k, ca := range a {
 		cb := b[k]
-		minSum += min(ca, cb)
-		maxSum += max(ca, cb)
+		matched += min(ca, cb)
+		total += max(ca, cb)
 	}
 	for k, cb := range b {
 		if _, ok := a[k]; !ok {
-			maxSum += cb
+			total += cb
 		}
 	}
+	return matched, total
+}
+
+// Jaccard returns the multiset similarity sum(min)/sum(max); 0 when both are empty.
+func Jaccard(a, b Fingerprint) float64 {
+	minSum, maxSum := Overlap(a, b)
 	if maxSum == 0 {
 		return 0
 	}
