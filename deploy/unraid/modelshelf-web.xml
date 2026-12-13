@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>modelshelf-web</Name>
+  <Repository>ghcr.io/owner/modelshelf-web:latest</Repository>
+  <Registry>https://ghcr.io</Registry>
+  <Network>modelshelf</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Overview>Model Shelf web UI: browse, search, tag, track printed 3D models, and preview STL/OBJ files in 3D.</Overview>
+  <Category>Tools: MediaApp:Other</Category>
+  <Config Name="WebUI Port" Target="8080" Default="8080" Mode="tcp" Description="Host port for the Model Shelf web interface." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="API_UPSTREAM" Target="API_UPSTREAM" Default="http://modelshelf-api:8080" Mode="" Description="Internal API proxy target used in Docker mode. Clear this in Nginx Proxy Manager mode when API_URL is set." Type="Variable" Display="always" Required="false" Mask="false">http://modelshelf-api:8080</Config>
+  <Config Name="API_URL" Target="API_URL" Default="" Mode="" Description="Public API URL for Nginx Proxy Manager mode (for example https://models-api.example.com). Leave empty in Docker mode." Type="Variable" Display="always" Required="false" Mask="false"/>
+</Container>

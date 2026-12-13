@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: modelshelf_test
+          POSTGRES_USER: modelshelf
+          POSTGRES_PASSWORD: modelshelf
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U modelshelf -d modelshelf_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      TEST_DATABASE_URL: postgres://modelshelf:modelshelf@localhost:5432/modelshelf_test?sslmode=disable
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: api/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Go security tools
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.22.11
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Run repository gates
+        run: make gates
+
+      - name: Build web bundle
+        working-directory: web
+        run: npm run build
+
+      - name: Validate shell scripts, Compose config, and Unraid XML
+        run: |
+          sh -n api/docker/entrypoint.sh web/docker/40-config-js.sh
+          DB_PASSWORD=ci-check docker compose -f deploy/docker-compose.yml config -q
+          python3 -c 'import sys, xml.etree.ElementTree as ET; [ET.parse(p) for p in sys.argv[1:]]' deploy/unraid/*.xml
+
+      - name: Scan Dockerfiles with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          trivyignores: .trivyignore.yaml
+          severity: HIGH,CRITICAL
+          exit-code: "1"
