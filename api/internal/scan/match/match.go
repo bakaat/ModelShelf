@@ -63,9 +63,19 @@ type Suggestion struct {
 // Pairs are taken greedily by score (ties: lower MissingID, then lower
 // CandidateID); each missing model and candidate is used at most once.
 func Suggest(missing, pool []Candidate, threshold float64) []Suggestion {
+	return SuggestExcept(missing, pool, threshold, nil)
+}
+
+// SuggestExcept is Suggest with pairs for which skip returns true removed
+// before the greedy claim, so a skipped pair never blocks another match.
+// A nil skip skips nothing.
+func SuggestExcept(missing, pool []Candidate, threshold float64, skip func(missingID, candidateID int64) bool) []Suggestion {
 	var pairs []Suggestion
 	for _, m := range missing {
 		for _, c := range pool {
+			if skip != nil && skip(m.ModelID, c.ModelID) {
+				continue
+			}
 			if s := Jaccard(m.FP, c.FP); s >= threshold && s > 0 {
 				pairs = append(pairs, Suggestion{m.ModelID, c.ModelID, s})
 			}

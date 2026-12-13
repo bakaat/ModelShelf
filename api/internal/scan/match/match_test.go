@@ -108,3 +108,14 @@ func TestSuggestUniqueClaim(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestSuggestExceptSkipsBeforeClaim(t *testing.T) {
+	cand := Candidate{ModelID: 100, FP: fpN(0, 5)}
+	alt := Candidate{ModelID: 101, FP: fpN(0, 4)}
+	m1 := Candidate{ModelID: 1, FP: fpN(0, 5)} // 1.0 with 100 (skipped), 0.8 with 101
+	skip := func(m, c int64) bool { return m == 1 && c == 100 }
+	got := SuggestExcept([]Candidate{m1}, []Candidate{cand, alt}, DefaultThreshold, skip)
+	if len(got) != 1 || got[0].CandidateID != 101 || got[0].Score != 0.8 {
+		t.Fatalf("got %v", got)
+	}
+}
