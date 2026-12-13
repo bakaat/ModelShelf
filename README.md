@@ -15,26 +15,23 @@ Self-hosted catalogue and browser for 3D-printing model libraries (STL, OBJ, 3MF
 
 Works on Linux, Unraid Compose Manager, Synology Container Manager, and QNAP Container Station.
 
-1. Create a `.env` file next to `deploy/docker-compose.yml`:
+1. Create a `.env` file next to `deploy/docker-compose.yml` (or pass `--env-file`):
    ```env
-   GHCR_OWNER=<your-lowercase-github-owner>
    DB_PASSWORD=<choose-a-strong-password>
+   LIBRARIES_PATH=/path/to/your/prints
    PUID=99
    PGID=100
    WEB_PORT=8080
+   # Only needed when pulling prebuilt images from GHCR:
+   # GHCR_OWNER=<your-lowercase-github-owner>
    ```
-2. Edit the read-only volume mount(s) under `modelshelf-api` in [`deploy/docker-compose.yml`](deploy/docker-compose.yml):
-   ```yaml
-   volumes:
-     - ./appdata/data:/data
-     - /path/to/your/prints:/libraries/prints:ro
-   ```
-   Mount as many folders as you like under `/libraries/<name>:ro`.
-3. Start the stack:
+   To mount multiple folders, add more `:ro` entries under `/libraries/<name>` in [`deploy/docker-compose.yml`](deploy/docker-compose.yml).
+2. Build locally and start the stack:
    ```bash
-   docker compose -f deploy/docker-compose.yml up -d
+   docker compose -f deploy/docker-compose.yml up -d --build
    ```
-4. Open `http://<host>:8080` and walk through the **Setup Wizard** to choose which mounted folders to index as libraries.
+   *(To pull prebuilt GHCR images instead of building locally, set `GHCR_OWNER` and run `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d`.)*
+3. Open `http://<host>:8080` and walk through the **Setup Wizard** to choose which mounted folders to index as libraries.
 
 ---
 
