@@ -50,6 +50,8 @@ type FileInfo struct {
 type ModelDetail struct {
 	ModelSummary
 	AbsPath     string
+	LibraryPath string // the library root
+	RelPath     string // the model dir relative to LibraryPath, slash-separated
 	DisplayName *string
 	Files       []FileInfo
 }
@@ -228,9 +230,8 @@ func normTags(names []string) []string {
 // GetModel returns a visible model (present or missing) with its files.
 func (s *Store) GetModel(ctx context.Context, id int64) (ModelDetail, error) {
 	var d ModelDetail
-	var root, rel string
 	ms, err := querySummaries(ctx, s.Pool, `, r.path, m.rel_path, m.display_name`,
-		` where m.id = $1`, []any{id}, func(int) []any { return []any{&root, &rel, &d.DisplayName} })
+		` where m.id = $1`, []any{id}, func(int) []any { return []any{&d.LibraryPath, &d.RelPath, &d.DisplayName} })
 	if err != nil {
 		return d, err
 	}
@@ -238,7 +239,7 @@ func (s *Store) GetModel(ctx context.Context, id int64) (ModelDetail, error) {
 		return d, ErrNotFound
 	}
 	d.ModelSummary = ms[0]
-	d.AbsPath = filepath.Join(root, filepath.FromSlash(rel))
+	d.AbsPath = filepath.Join(d.LibraryPath, filepath.FromSlash(d.RelPath))
 
 	rows, err := s.Pool.Query(ctx, `select id, rel_path, kind, size, mtime from files
 		where model_id = $1 order by rel_path`, id)
@@ -270,6 +271,20 @@ func (s *Store) GetFile(ctx context.Context, id int64) (FileInfo, string, string
 		return f, "", "", ErrNotFound
 	}
 	return f, root, rel, err
+}
+
+// FileThumbKey returns the thumbnail key of a file of a visible model, ""
+// when it has none.
+func (s *Store) FileThumbKey(ctx context.Context, id int64) (string, error) {
+	var key string
+	err := s.Pool.QueryRow(ctx, `select coalesce(f.thumb_key, '')
+		from files f join models m on m.id = f.model_id
+		join library_roots r on r.id = m.root_id and r.state = 'active'
+		where f.id = $1`, id).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return key, err
 }
 
 // SetDisplayName sets the display name; nil or blank resets to the dir name.

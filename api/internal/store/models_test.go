@@ -243,7 +243,7 @@ func TestGetModelAndFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.AbsPath != "/libraries/a/f/Dragon" || d.DisplayName != nil || len(d.Files) != 2 ||
+	if d.AbsPath != "/libraries/a/f/Dragon" || d.LibraryPath != "/libraries/a" || d.RelPath != "f/Dragon" || d.DisplayName != nil || len(d.Files) != 2 ||
 		d.Files[0].ID != fa || d.Files[1].RelPath != "parts/b.stl" || d.Files[1].Kind != "model" || d.Files[1].Size != 2 {
 		t.Errorf("detail = %+v", d)
 	}
@@ -258,11 +258,23 @@ func TestGetModelAndFile(t *testing.T) {
 	if _, _, _, err := s.GetFile(ctx, 9999); err != ErrNotFound {
 		t.Errorf("GetFile unknown = %v", err)
 	}
+	if key, err := s.FileThumbKey(ctx, fb); err != nil || key != "" {
+		t.Errorf("FileThumbKey none = %q %v", key, err)
+	}
+	if err := s.SetThumbKey(ctx, fb, "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	if key, err := s.FileThumbKey(ctx, fb); err != nil || key != "abc123" {
+		t.Errorf("FileThumbKey = %q %v", key, err)
+	}
 	if err := s.RemoveLibrary(ctx, lib); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := s.GetFile(ctx, fb); err != ErrNotFound {
 		t.Errorf("GetFile removed library = %v", err)
+	}
+	if _, err := s.FileThumbKey(ctx, fb); err != ErrNotFound {
+		t.Errorf("FileThumbKey removed library = %v", err)
 	}
 }
 
