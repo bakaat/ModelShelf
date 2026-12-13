@@ -31,9 +31,9 @@ func RunScheduler(ctx context.Context, r *Runner, interval func() time.Duration)
 			continue
 		}
 		if _, err := r.Run(ctx, nil); errors.Is(err, ErrBusy) {
-			r.Log.Debug("scheduled scan skipped: scan already running")
+			r.log().Debug("scheduled scan skipped: scan already running")
 		} else if err != nil && ctx.Err() == nil {
-			r.Log.Error("scheduled scan failed", "err", err)
+			r.log().Error("scheduled scan failed", "err", err)
 		}
 	}
 }

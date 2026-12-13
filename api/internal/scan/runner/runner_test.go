@@ -668,3 +668,22 @@ func TestLibraryRemovedMidScan(t *testing.T) {
 		})
 	}
 }
+
+func TestSchedulerNilLog(t *testing.T) {
+	f := newFixture(t)
+	f.r.Log = nil
+	bg := context.Background()
+	conn, err := f.st.Pool.Acquire(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(bg, `select pg_advisory_lock($1)`, f.r.LockKey); err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Exec(bg, `select pg_advisory_unlock($1)`, f.r.LockKey) //nolint:errcheck
+	ctx, cancel := context.WithTimeout(bg, 200*time.Millisecond)
+	defer cancel()
+	// Every tick hits ErrBusy (the debug log path); it must not panic.
+	RunScheduler(ctx, f.r, func() time.Duration { return 5 * time.Millisecond })
+}
