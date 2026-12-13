@@ -2,7 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,13 +70,76 @@ func (s *server) originAllowed(ctx context.Context, origin string) bool {
 	return false
 }
 
-// cors echoes allowed origins (no credentials) and answers preflights 204.
+// msgOriginNotAllowed answers a cross-origin write from an origin that is
+// not allowed.
+const msgOriginNotAllowed = "Origin not allowed. Add this address in Settings → Access, or set CORS_ORIGINS."
+
+// hostPort returns lowercased host:port, filling in the scheme's default
+// port when port is empty.
+func hostPort(host, port, scheme string) string {
+	if port == "" {
+		port = "80"
+		if scheme == "https" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(strings.ToLower(host), port)
+}
+
+// sameHost reports whether origin's host[:port] is the request's Host,
+// so same-origin requests (also through a Host-preserving proxy) pass.
+func sameHost(origin *url.URL, reqHost string) bool {
+	h, p, err := net.SplitHostPort(reqHost)
+	if err != nil { // no port
+		h, p = strings.TrimSuffix(strings.TrimPrefix(reqHost, "["), "]"), ""
+	}
+	return hostPort(origin.Hostname(), origin.Port(), origin.Scheme) == hostPort(h, p, origin.Scheme)
+}
+
+// writeOriginAllowed decides a state-changing request that carries Origin.
+// CORS only hides responses from other sites; it does not stop "simple"
+// cross-origin POSTs, so writes are checked here. Allowed: same host, an
+// origin in the effective list (settings or CORS_ORIGINS), or, while nothing
+// is configured and setup is not completed, any origin (NPM-mode wizard).
+func (s *server) writeOriginAllowed(r *http.Request, origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false
+	}
+	if sameHost(u, r.Host) {
+		return true
+	}
+	if !s.dbReady() {
+		return true // every write needs the DB and answers 503 anyway
+	}
+	list := s.allowedOrigins(r.Context())
+	if len(list) > 0 {
+		return slices.Contains(list, strings.ToLower(origin))
+	}
+	done, err := s.Settings.SetupCompleted(r.Context())
+	if err != nil {
+		s.Log.Warn("origin check: read setup state", "err", err)
+		return false
+	}
+	return !done
+}
+
+func safeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// cors echoes allowed origins (no credentials), answers preflights 204 and
+// rejects writes from origins that are not allowed.
 func (s *server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Origin")
 		origin := r.Header.Get("Origin")
 		preflight := r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
+		if origin != "" && !safeMethod(r.Method) && !s.writeOriginAllowed(r, origin) {
+			writeError(w, http.StatusForbidden, codeForbidden, msgOriginNotAllowed)
+			return
+		}
 		if origin != "" {
-			w.Header().Add("Vary", "Origin")
 			if s.originAllowed(r.Context(), origin) {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", origin)

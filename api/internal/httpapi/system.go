@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -122,7 +124,12 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 		s.settingsError(w, r, err)
 		return
 	}
-	type lib struct{ abs, rel, label string }
+	// exists marks a path that is already an active library: a retry after a
+	// partial setup skips it instead of reporting an overlap.
+	type lib struct {
+		abs, rel, label string
+		exists          bool
+	}
 	libs := make([]lib, 0, len(body.Libraries))
 	for _, in := range body.Libraries {
 		label, ok := cleanLabel(w, in.Label)
@@ -140,21 +147,27 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		libs = append(libs, lib{abs, s.relPath(abs), label})
+		libs = append(libs, lib{abs: abs, rel: s.relPath(abs), label: label})
 	}
 	existing, err := s.Store.ListLibraries(ctx)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	for _, l := range libs {
+	for i, l := range libs {
+		if slices.ContainsFunc(existing, func(e store.Library) bool { return e.Path == l.abs && e.State == "active" }) {
+			libs[i].exists = true
+			continue
+		}
 		if ov := overlapping(existing, l.abs); ov != nil {
 			writeOverlap(w, s, *ov)
 			return
 		}
 	}
 
-	// Validated: write. A failure from here on is unexpected.
+	// Validated: write. A failure from here on is unexpected. A client that
+	// disconnects must not cut the writes short.
+	ctx = context.WithoutCancel(ctx)
 	if len(body.Settings) > 0 {
 		if _, err := s.Settings.Update(ctx, body.Settings); err != nil {
 			s.internalError(w, r, fmt.Errorf("setup: save settings: %w", err))
@@ -163,6 +176,9 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 		s.origins.invalidate()
 	}
 	for _, l := range libs {
+		if l.exists {
+			continue
+		}
 		if _, err := s.Store.AddLibrary(ctx, l.abs, l.label); err != nil {
 			s.internalError(w, r, fmt.Errorf("setup: add library %s: %w", l.abs, err))
 			return

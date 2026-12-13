@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -394,4 +395,116 @@ func TestQueryInt(t *testing.T) {
 			t.Errorf("%q: got %d, %v", c.q, got, err)
 		}
 	}
+}
+
+// completeSetup marks setup completed directly in the store.
+func (e *testEnv) completeSetup(t *testing.T) {
+	t.Helper()
+	if err := e.d.Settings.MarkSetupCompleted(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCrossOriginWriteBlocked(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints")
+	id := e.addLibrary(t, "prints")
+	e.completeSetup(t)
+	wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"cors_origins": []string{"https://models.lan"}}), http.StatusOK, "")
+
+	url := fmt.Sprintf("/api/libraries/%d/remove", id)
+	rec := e.do(t, "POST", url, nil, "Origin", "https://evil.example")
+	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+	if msg := decode[errorBody](t, rec).Error.Message; msg != "Origin not allowed. Add this address in Settings → Access, or set CORS_ORIGINS." {
+		t.Fatalf("message %q", msg)
+	}
+	if rec.Header().Get("Vary") != "Origin" {
+		t.Fatalf("Vary %q", rec.Header().Get("Vary"))
+	}
+	if libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries; libs[0].State != "active" {
+		t.Fatalf("library changed by blocked request: %+v", libs[0])
+	}
+	wantStatus(t, e.do(t, "POST", url, nil, "Origin", "https://models.lan"), http.StatusNoContent, "")
+}
+
+func TestCrossOriginWriteEnvOrigins(t *testing.T) {
+	e := newEnv(t, map[string]string{"CORS_ORIGINS": "https://env.lan"})
+	e.completeSetup(t)
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://evil.example"), http.StatusForbidden, "forbidden")
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "HTTPS://ENV.LAN"), http.StatusAccepted, "")
+}
+
+func TestSameHostWriteAllowed(t *testing.T) {
+	e := newEnv(t, nil)
+	e.completeSetup(t)
+	// httptest requests have Host "example.com".
+	for _, o := range []string{"http://example.com", "http://EXAMPLE.com:80", "https://example.com:443"} {
+		rec := e.do(t, "PUT", "/api/settings", map[string]any{"scan_workers": 3}, "Origin", o)
+		wantStatus(t, rec, http.StatusOK, "")
+	}
+	for _, o := range []string{"http://example.com:8080", "http://other.example", "null"} {
+		wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"scan_workers": 3}, "Origin", o), http.StatusForbidden, "forbidden")
+	}
+	// Explicit port on both sides; default port only on the request side.
+	h := e.h
+	req := func(host, origin string) int {
+		r := httptest.NewRequest("POST", "/api/scan", nil)
+		r.Host = host
+		r.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	if c := req("nas.lan:8080", "http://NAS.lan:8080"); c == http.StatusForbidden {
+		t.Fatal("same host:port rejected")
+	}
+	if c := req("nas.lan", "https://nas.lan:443"); c == http.StatusForbidden {
+		t.Fatal("same host with default port rejected")
+	}
+	if c := req("nas.lan:8080", "http://nas.lan"); c != http.StatusForbidden {
+		t.Fatalf("different port allowed: %d", c)
+	}
+}
+
+func TestBootstrapWriteAllowedBeforeSetup(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints")
+	rec := e.do(t, "POST", "/api/setup", map[string]any{"libraries": []map[string]string{{"path": "prints"}}},
+		"Origin", "https://anything.example")
+	wantStatus(t, rec, http.StatusCreated, "")
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://anything.example"), http.StatusForbidden, "forbidden")
+	// No Origin header (curl) still passes.
+	if rec := e.do(t, "POST", "/api/scan", nil); rec.Code == http.StatusForbidden {
+		t.Fatalf("no-origin request blocked: %s", rec.Body.String())
+	}
+}
+
+func TestJSONContentTypeRequired(t *testing.T) {
+	e := newEnv(t, nil)
+	wantStatus(t, e.do(t, "PUT", "/api/settings", `{"scan_workers":3}`, "Content-Type", "text/plain"),
+		http.StatusUnsupportedMediaType, "unsupported_media_type")
+	wantStatus(t, e.do(t, "PUT", "/api/settings", `{"scan_workers":3}`, "Content-Type", ""),
+		http.StatusUnsupportedMediaType, "unsupported_media_type")
+	wantStatus(t, e.do(t, "PUT", "/api/settings", `{"scan_workers":3}`, "Content-Type", "application/json; charset=utf-8"),
+		http.StatusOK, "")
+}
+
+func TestSetupRetryIdempotent(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints", "nas2")
+	// A first attempt that added the library but never marked setup completed.
+	first, err := e.d.Store.AddLibrary(context.Background(), filepath.Join(e.base, "prints"), "Prints")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do(t, "POST", "/api/setup", map[string]any{
+		"libraries": []map[string]string{{"path": "prints", "label": "Prints"}, {"path": "nas2"}},
+	})
+	wantStatus(t, rec, http.StatusCreated, "")
+	libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries
+	if len(libs) != 2 || libs[0].RelPath != "nas2" || libs[1].ID != first.ID {
+		t.Fatalf("libraries %+v", libs)
+	}
+	// /api/libraries still rejects the same active path.
+	wantStatus(t, e.do(t, "POST", "/api/libraries", map[string]string{"path": "prints"}), http.StatusConflict, "conflict")
 }

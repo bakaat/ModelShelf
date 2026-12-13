@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 )
@@ -20,6 +21,7 @@ const (
 	codeForbidden     = "forbidden"
 	codeDBUnavailable = "db_unavailable"
 	codeInternal      = "internal"
+	codeUnsupported   = "unsupported_media_type"
 )
 
 type apiError struct {
@@ -44,8 +46,14 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 }
 
 // readJSON decodes a JSON body of at most maxBody bytes into dst. On failure
-// it writes a 400 and returns false.
+// it writes a 4xx and returns false.
+// It requires Content-Type application/json (415 otherwise): text/plain and
+// form types are what other sites can send cross-origin without a preflight.
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, codeUnsupported, "Content-Type must be application/json")
+		return false
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	if err := dec.Decode(dst); err != nil {
 		msg := "Invalid JSON body"
