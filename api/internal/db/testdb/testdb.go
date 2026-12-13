@@ -1,0 +1,94 @@
+// Package testdb gives each test its own freshly migrated Postgres schema.
+package testdb
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"modelshelf/api/internal/db"
+)
+
+// LocalUserID is the seeded "Local" user.
+const LocalUserID int64 = 1
+
+// New returns a pool bound to a fresh, migrated schema that is dropped on cleanup.
+// It skips the test when TEST_DATABASE_URL is unset.
+func New(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+
+	admin, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("connect admin: %v", err)
+	}
+	defer admin.Close(ctx)
+
+	// citext lives in public so every test schema can resolve it; the lock
+	// serialises concurrent test packages racing to create it.
+	if _, err := admin.Exec(ctx, `select pg_advisory_lock(7301)`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = admin.Exec(ctx, `create extension if not exists citext schema public`)
+	_, _ = admin.Exec(ctx, `select pg_advisory_unlock(7301)`)
+	if err != nil {
+		t.Fatalf("create citext: %v", err)
+	}
+
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	schema := "t_" + hex.EncodeToString(b[:])
+	if _, err := admin.Exec(ctx, `create schema `+schema); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+		_, err := c.Exec(ctx, `set search_path to `+schema+`, public`)
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	pool, err := openPool(cctx, cfg)
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		c, err := pgx.Connect(context.Background(), url)
+		if err != nil {
+			return
+		}
+		defer c.Close(context.Background())
+		_, _ = c.Exec(context.Background(), `drop schema `+schema+` cascade`)
+	})
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return pool
+}
+
+func openPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
+}
