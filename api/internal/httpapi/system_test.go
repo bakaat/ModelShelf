@@ -508,3 +508,11 @@ func TestSetupRetryIdempotent(t *testing.T) {
 	// /api/libraries still rejects the same active path.
 	wantStatus(t, e.do(t, "POST", "/api/libraries", map[string]string{"path": "prints"}), http.StatusConflict, "conflict")
 }
+
+func TestCrossOriginWriteDeniedWhileDBDown(t *testing.T) {
+	h := NewServer(Deps{Boot: testBoot(t.TempDir()), DBReady: func() bool { return false }, Log: discardLog()})
+	rec := do(t, h, "POST", "/api/scan", nil, "Origin", "https://evil.example")
+	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+	// Same host still reaches the handler, which reports the database.
+	wantStatus(t, do(t, h, "POST", "/api/scan", nil, "Origin", "http://example.com"), http.StatusServiceUnavailable, "db_unavailable")
+}

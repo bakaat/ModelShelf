@@ -101,6 +101,7 @@ func sameHost(origin *url.URL, reqHost string) bool {
 // cross-origin POSTs, so writes are checked here. Allowed: same host, an
 // origin in the effective list (settings or CORS_ORIGINS), or, while nothing
 // is configured and setup is not completed, any origin (NPM-mode wizard).
+// While the database is down, only same-host writes pass.
 func (s *server) writeOriginAllowed(r *http.Request, origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -110,7 +111,7 @@ func (s *server) writeOriginAllowed(r *http.Request, origin string) bool {
 		return true
 	}
 	if !s.dbReady() {
-		return true // every write needs the DB and answers 503 anyway
+		return false // the allowed list and setup state are unknown
 	}
 	list := s.allowedOrigins(r.Context())
 	if len(list) > 0 {
