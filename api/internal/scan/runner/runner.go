@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -29,6 +30,9 @@ const DefaultLockKey int64 = 7_000_001
 // ErrBusy means another scan holds the scan lock.
 var ErrBusy = errors.New("scan already running")
 
+// ErrClosed is returned by Start after Close.
+var ErrClosed = errors.New("scan runner closed")
+
 // Thumbnailer queues thumbnail generation for an image and returns its key.
 type Thumbnailer interface {
 	Enqueue(ctx context.Context, root, rel string, size int64, mtime time.Time) (key string, err error)
@@ -45,6 +49,12 @@ type Runner struct {
 
 	// beforeLibrary, when set, runs before each library is synced (test seam).
 	beforeLibrary func(id int64)
+
+	mu         sync.Mutex
+	closed     bool
+	stopCtx    context.Context
+	stopCancel context.CancelFunc
+	wg         sync.WaitGroup
 }
 
 func (r *Runner) log() *slog.Logger {
@@ -73,15 +83,43 @@ func (r *Runner) Run(ctx context.Context, libraryIDs []int64) (int64, error) {
 
 // Start is Run in the background: it takes the lock and records the scan,
 // returns its ID (or ErrBusy) and scans in a goroutine that outlives ctx's
-// cancellation.
+// cancellation until it finishes or Close is called.
 func (r *Runner) Start(ctx context.Context, libraryIDs []int64) (int64, error) {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return 0, ErrClosed
+	}
+	if r.stopCtx == nil {
+		r.stopCtx, r.stopCancel = context.WithCancel(context.Background())
+	}
+	stopCtx := r.stopCtx
+	r.wg.Add(1)
+	r.mu.Unlock()
+
 	conn, id, err := r.begin(ctx)
 	if err != nil {
+		r.wg.Done()
 		return 0, err
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() { _ = r.execute(bg, conn, id, libraryIDs) }()
+	go func() {
+		defer r.wg.Done()
+		_ = r.execute(stopCtx, conn, id, libraryIDs)
+	}()
 	return id, nil
+}
+
+// Close rejects new Start calls, cancels any running background scans and
+// waits for them to unwind cleanly.
+func (r *Runner) Close() {
+	r.mu.Lock()
+	r.closed = true
+	cancel := r.stopCancel
+	r.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	r.wg.Wait()
 }
 
 // Running reports whether any session, in any api replica, holds the scan
