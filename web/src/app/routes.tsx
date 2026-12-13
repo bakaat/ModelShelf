@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { DetailsPage } from "../features/details/DetailsPage";
 import { ListPage } from "../features/list/ListPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { SetupWizard } from "../features/setup/SetupWizard";
@@ -45,7 +46,7 @@ export function AppRoutes() {
         path="/models/:id"
         element={
           <Gate>
-            <Placeholder title="Model Details" />
+            <DetailsPage />
           </Gate>
         }
       />
