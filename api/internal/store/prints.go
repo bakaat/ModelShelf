@@ -23,9 +23,12 @@ func (s *Store) MarkPrinted(ctx context.Context, modelID, userID int64, at time.
 	return nil
 }
 
-// UnmarkPrinted removes userID's printed record; a no-op when there is none.
+// UnmarkPrinted removes userID's printed record for a visible model; a no-op
+// when there is none or the model belongs to a removed library.
 func (s *Store) UnmarkPrinted(ctx context.Context, modelID, userID int64) error {
-	_, err := s.Pool.Exec(ctx, `delete from prints where model_id = $1 and user_id = $2`, modelID, userID)
+	_, err := s.Pool.Exec(ctx, `delete from prints p
+		using models m join library_roots r on r.id = m.root_id and r.state = 'active'
+		where p.model_id = m.id and p.model_id = $1 and p.user_id = $2`, modelID, userID)
 	return err
 }
 

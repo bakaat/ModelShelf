@@ -201,10 +201,13 @@ func (s *Store) Migrate(ctx context.Context, missingID, targetID int64) error {
 }
 
 // DismissSuggestion marks the (missing, candidate) suggestion as not the same
-// model; later scans keep it dismissed. ErrNotFound when there is no such pair.
+// model; later scans keep it dismissed. ErrNotFound when there is no such pair
+// on a visible active-library model.
 func (s *Store) DismissSuggestion(ctx context.Context, missingID, candidateID int64) error {
-	tag, err := s.Pool.Exec(ctx, `update rename_suggestions set dismissed = true
-		where missing_model_id = $1 and candidate_model_id = $2`, missingID, candidateID)
+	tag, err := s.Pool.Exec(ctx, `update rename_suggestions rs set dismissed = true
+		from models m join library_roots r on r.id = m.root_id and r.state = 'active'
+		where rs.missing_model_id = m.id and rs.missing_model_id = $1 and rs.candidate_model_id = $2`,
+		missingID, candidateID)
 	if err != nil {
 		return err
 	}

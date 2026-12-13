@@ -46,8 +46,9 @@ func NewServer(d Deps) http.Handler {
 	s := &server{Deps: d, origins: &originCache{}}
 	mux := http.NewServeMux()
 	registerSystem(mux, s)
-	// Task 12 registers its areas here: registerCatalogue, registerFiles,
-	// registerMissing (one file each).
+	registerCatalogue(mux, s)
+	registerFiles(mux, s)
+	registerMissing(mux, s)
 	return withMiddleware(mux, s)
 }
 

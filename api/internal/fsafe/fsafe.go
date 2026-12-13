@@ -70,20 +70,105 @@ func Ignored(name string) bool {
 	return strings.HasPrefix(name, ".")
 }
 
-// openIn opens rel below root through an os.Root, so the kernel-side lookup
-// cannot escape root. Every component below root is Lstat-checked first and a
-// symlink yields ErrOutside. The returned file stays valid after the Root is
-// closed.
-func openIn(root, rel string) (*os.File, error) {
+// Dir is a kernel-confined handle to a validated directory below a root.
+// Use OpenDir + Open to read files without TOCTOU races on intermediate
+// directory components.
+type Dir struct {
+	root *os.Root
+}
+
+// Close releases the underlying directory handle.
+func (d *Dir) Close() error { return d.root.Close() }
+
+// OpenDir opens the subdirectory at root/rel without following symlinks and
+// returns a Dir confined to it. rel "" or "." opens root itself.
+func OpenDir(root, rel string) (*Dir, error) {
 	segs, err := clean(rel)
 	if err != nil {
 		return nil, err
 	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
+		if errors.Is(err, syscall.ENOTDIR) {
+			return nil, fmt.Errorf("open %q: %w", rel, fs.ErrNotExist)
+		}
+		return nil, err
+	}
+	if len(segs) == 0 {
+		return &Dir{root: r}, nil
+	}
+	defer r.Close()
+	p := ""
+	for _, s := range segs {
+		if p != "" {
+			p += "/"
+		}
+		p += s
+		fi, err := r.Lstat(p)
+		if err != nil {
+			if errors.Is(err, syscall.ENOTDIR) {
+				err = fs.ErrNotExist
+			}
+			return nil, fmt.Errorf("open %q: %w", rel, err)
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return nil, ErrOutside
+		}
+		if !fi.IsDir() {
+			return nil, fmt.Errorf("open %q: not a directory: %w", rel, fs.ErrNotExist)
+		}
+	}
+	sub, err := r.OpenRoot(p)
+	if err != nil {
+		if errors.Is(err, syscall.ENOTDIR) {
+			err = fs.ErrNotExist
+		}
+		return nil, fmt.Errorf("open %q: %w", rel, err)
+	}
+	return &Dir{root: sub}, nil
+}
+
+// Open opens the regular file at d/rel without following symlinks. Anything
+// that is not a regular file (directory, FIFO, socket, device) returns an
+// error wrapping fs.ErrNotExist.
+func (d *Dir) Open(rel string) (*os.File, fs.FileInfo, error) {
+	f, err := openInRoot(d.root, rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, nil, fmt.Errorf("open %q: not a regular file: %w", rel, fs.ErrNotExist)
+	}
+	return f, fi, nil
+}
+
+// openIn opens rel below root through an os.Root, so the kernel-side lookup
+// cannot escape root. Every component below root is Lstat-checked first and a
+// symlink yields ErrOutside. The returned file stays valid after the Root is
+// closed.
+func openIn(root, rel string) (*os.File, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		if errors.Is(err, syscall.ENOTDIR) {
+			return nil, fmt.Errorf("open %q: %w", rel, fs.ErrNotExist)
+		}
 		return nil, err
 	}
 	defer r.Close()
+	return openInRoot(r, rel)
+}
+
+func openInRoot(r *os.Root, rel string) (*os.File, error) {
+	segs, err := clean(rel)
+	if err != nil {
+		return nil, err
+	}
 	p := ""
 	for _, s := range segs {
 		if p != "" {
