@@ -1,0 +1,5 @@
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - api/Dockerfile
+    statement: "api/docker/entrypoint.sh starts as root solely to chown DATA_PATH to PUID:PGID (Unraid convention) and immediately drops privileges via su-exec."
