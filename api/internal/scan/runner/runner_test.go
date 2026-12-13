@@ -27,13 +27,18 @@ type thumbCall struct {
 
 type fakeThumbs struct {
 	mu    sync.Mutex
+	fail  bool // Enqueue returns an error
 	calls []thumbCall
 }
 
-func (f *fakeThumbs) Enqueue(_ context.Context, absPath string, size int64, mtime time.Time) (string, error) {
+func (f *fakeThumbs) Enqueue(_ context.Context, root, rel string, size int64, mtime time.Time) (string, error) {
+	absPath := filepath.Join(root, filepath.FromSlash(rel))
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, thumbCall{absPath, size, mtime})
+	if f.fail {
+		return "", errors.New("boom")
+	}
 	return "key-" + filepath.Base(absPath), nil
 }
 
@@ -686,4 +691,29 @@ func TestSchedulerNilLog(t *testing.T) {
 	defer cancel()
 	// Every tick hits ErrBusy (the debug log path); it must not panic.
 	RunScheduler(ctx, f.r, func() time.Duration { return 5 * time.Millisecond })
+}
+
+func TestThumbnailRetriedWhenKeyMissing(t *testing.T) {
+	f := newFixture(t)
+	root := t.TempDir()
+	write(t, root, "parent1/Model 1/a.stl", "parent1/Model 1/p.png")
+	f.addLib(t, root)
+	f.thumbs.fail = true
+	f.run(t)
+	if n := f.count(t, `select count(*) from files where kind='image' and thumb_key is not null`); n != 0 {
+		t.Fatalf("keys stored despite failure: %d", n)
+	}
+	f.thumbs.fail = false
+	calls := f.thumbs.count()
+	f.run(t) // model unchanged, yet its image is retried
+	if f.thumbs.count() != calls+1 {
+		t.Errorf("calls %d -> %d, want one retry", calls, f.thumbs.count())
+	}
+	if n := f.count(t, `select count(*) from files where kind='image' and thumb_key is not null`); n != 1 {
+		t.Errorf("keys = %d, want 1", n)
+	}
+	f.run(t) // key kept: no further calls
+	if f.thumbs.count() != calls+1 {
+		t.Errorf("re-enqueued image that has a key")
+	}
 }

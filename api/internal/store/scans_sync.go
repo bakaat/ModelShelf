@@ -289,18 +289,20 @@ func (s *Store) MarkMissing(ctx context.Context, scanID, rootID int64) (int, err
 
 // ImageFile is an image row of a model, for thumbnailing.
 type ImageFile struct {
-	ID           int64
-	ModelRelPath string // relative to the library root
-	RelPath      string // relative to the model
-	Size         int64
-	MTime        time.Time
+	ID    int64
+	Root  string // library root path
+	Rel   string // path relative to Root: model rel_path + "/" + file rel_path
+	Size  int64
+	MTime time.Time
 }
 
-// ImageFiles returns the image files of the given models, ordered by file ID.
-func (s *Store) ImageFiles(ctx context.Context, modelIDs []int64) ([]ImageFile, error) {
-	rows, err := s.Pool.Query(ctx, `select f.id, m.rel_path, f.rel_path, f.size, f.mtime
-		from files f join models m on m.id = f.model_id
-		where f.model_id = any($1) and f.kind = 'image' order by f.id`, modelIDs)
+// ImagesWithoutThumb returns the images of present models of a library that
+// have no thumbnail key yet, ordered by file ID.
+func (s *Store) ImagesWithoutThumb(ctx context.Context, rootID int64) ([]ImageFile, error) {
+	rows, err := s.Pool.Query(ctx, `select f.id, r.path, m.rel_path || '/' || f.rel_path, f.size, f.mtime
+		from files f join models m on m.id = f.model_id join library_roots r on r.id = m.root_id
+		where m.root_id = $1 and m.status = 'present' and f.kind = 'image' and f.thumb_key is null
+		order by f.id`, rootID)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +310,7 @@ func (s *Store) ImageFiles(ctx context.Context, modelIDs []int64) ([]ImageFile, 
 	var out []ImageFile
 	for rows.Next() {
 		var f ImageFile
-		if err := rows.Scan(&f.ID, &f.ModelRelPath, &f.RelPath, &f.Size, &f.MTime); err != nil {
+		if err := rows.Scan(&f.ID, &f.Root, &f.Rel, &f.Size, &f.MTime); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

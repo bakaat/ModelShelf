@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -32,7 +31,7 @@ var ErrBusy = errors.New("scan already running")
 
 // Thumbnailer queues thumbnail generation for an image and returns its key.
 type Thumbnailer interface {
-	Enqueue(ctx context.Context, absPath string, size int64, mtime time.Time) (key string, err error)
+	Enqueue(ctx context.Context, root, rel string, size int64, mtime time.Time) (key string, err error)
 }
 
 // Runner scans libraries. Thumbs may be nil; a nil Log means slog.Default().
@@ -213,7 +212,7 @@ func (r *Runner) scanLibrary(ctx context.Context, id int64, lib store.Library, g
 	st.ModelsMissing += missing
 	log.Debug("library synced", "found", res.Found, "new", res.New, "changed", res.Changed,
 		"reappeared", res.Reappeared, "missing", missing)
-	r.thumbnail(ctx, lib.Path, append(res.NewIDs, res.ChangedIDs...), log)
+	r.thumbnail(ctx, lib.ID, log)
 	return true, nil
 }
 
@@ -248,20 +247,20 @@ func detectRoot(root string, generic []string, log *slog.Logger) ([]detect.Model
 	return models, nil
 }
 
-// thumbnail enqueues every image of the given models and stores the keys.
-// Failures are logged and never fail the scan.
-func (r *Runner) thumbnail(ctx context.Context, root string, modelIDs []int64, log *slog.Logger) {
-	if r.Thumbs == nil || len(modelIDs) == 0 {
+// thumbnail enqueues every image of the library's present models that has no
+// thumbnail key, so a failed enqueue is retried on the next scan. Failures are
+// logged and never fail the scan.
+func (r *Runner) thumbnail(ctx context.Context, rootID int64, log *slog.Logger) {
+	if r.Thumbs == nil {
 		return
 	}
-	imgs, err := r.Store.ImageFiles(ctx, modelIDs)
+	imgs, err := r.Store.ImagesWithoutThumb(ctx, rootID)
 	if err != nil {
 		log.Warn("list images for thumbnails", "err", err)
 		return
 	}
 	for _, f := range imgs {
-		abs := filepath.Join(root, filepath.FromSlash(f.ModelRelPath), filepath.FromSlash(f.RelPath))
-		key, err := r.Thumbs.Enqueue(ctx, abs, f.Size, f.MTime)
+		key, err := r.Thumbs.Enqueue(ctx, f.Root, f.Rel, f.Size, f.MTime)
 		if err != nil {
 			log.Warn("thumbnail enqueue failed", "file", f.ID, "err", err)
 			continue
