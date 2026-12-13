@@ -221,7 +221,7 @@ EP conformance review, and Ship/close reconciliation.
 
 | Action  | Command                                          |
 |---------|--------------------------------------------------|
-| Setup   | `brew install postgresql@16 && brew services start postgresql@16` (no launchd/systemd: `pg_ctl -D "$(brew --prefix)/var/postgresql@16" -l /tmp/pg.log start`); `postgresql@16` is keg-only, add `$(brew --prefix postgresql@16)/bin` to PATH; `createuser -s modelshelf; createdb -O modelshelf modelshelf_test`; `cd web && npm ci` |
+| Setup   | `brew install postgresql@16 && brew services start postgresql@16` (no launchd/systemd: `pg_ctl -D "$(brew --prefix)/var/postgresql@16" -l /tmp/pg.log start`); `postgresql@16` is keg-only, add `$(brew --prefix postgresql@16)/bin` to PATH; `createuser -s modelshelf; psql -c "alter user modelshelf password 'modelshelf'" postgres; createdb -O modelshelf modelshelf_test`; `cd web && npm ci` |
 | Tests   | `make test-api test-web`                         |
 | Gates   | `make gates`                                     |
 
