@@ -1,19 +1,10 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { DetailsPage } from "../features/details/DetailsPage";
 import { ListPage } from "../features/list/ListPage";
+import { MissingPage } from "../features/missing/MissingPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { SetupWizard } from "../features/setup/SetupWizard";
 import { Gate } from "./gates/Gate";
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <main className="gate-shell">
-      <section className="gate-card">
-        <h1>{title}</h1>
-      </section>
-    </main>
-  );
-}
 
 export function AppRoutes() {
   return (
@@ -54,7 +45,7 @@ export function AppRoutes() {
         path="/missing"
         element={
           <Gate>
-            <Placeholder title="Missing Models" />
+            <MissingPage />
           </Gate>
         }
       />
