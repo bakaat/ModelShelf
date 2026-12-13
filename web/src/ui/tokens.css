@@ -1,0 +1,236 @@
+:root {
+  --bg: #f3f5f6;
+  --surface: #ffffff;
+  --sunk: #e8ecee;
+  --fg: #1b2328;
+  --muted: #5d6b73;
+  --line: #d5dde1;
+  --accent: #0f7c86;
+  --accent-soft: #d7eef0;
+  --ok: #2f7d3b;
+  --ok-soft: #dcefdf;
+  --warn: #a35a00;
+  --warn-soft: #fbe9d2;
+  --bad: #b3261e;
+  --bad-soft: #f8dcd9;
+  --f-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121719;
+    --surface: #1a2124;
+    --sunk: #232c30;
+    --fg: #e4eaec;
+    --muted: #94a3aa;
+    --line: #2e393e;
+    --accent: #4fc3cc;
+    --accent-soft: #16383b;
+    --ok: #7fcf8a;
+    --ok-soft: #1d3322;
+    --warn: #f0b35c;
+    --warn-soft: #3a2a12;
+    --bad: #f2938a;
+    --bad-soft: #3d1f1c;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #121719;
+  --surface: #1a2124;
+  --sunk: #232c30;
+  --fg: #e4eaec;
+  --muted: #94a3aa;
+  --line: #2e393e;
+  --accent: #4fc3cc;
+  --accent-soft: #16383b;
+  --ok: #7fcf8a;
+  --ok-soft: #1d3322;
+  --warn: #f0b35c;
+  --warn-soft: #3a2a12;
+  --bad: #f2938a;
+  --bad-soft: #3d1f1c;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100vh;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--f-body);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  font: 500 13px var(--f-body);
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+button.danger {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.input {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--f-mono);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.gate-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gate-card h1 {
+  margin: 0;
+  font: 600 22px var(--f-display);
+  letter-spacing: -0.01em;
+}
+
+.gate-card p {
+  margin: 0;
+}
+
+.alert-error {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: 13px;
+}
+
+.alert-warn {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+}
+
+.alert-ok {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.badge-printed {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.badge-missing {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.badge-neutral {
+  background: var(--sunk);
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
