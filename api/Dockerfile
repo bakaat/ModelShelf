@@ -1,6 +1,4 @@
-# syntax=docker/dockerfile:1
-
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -20,7 +18,8 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates su-exec tini
 
 COPY --from=build /out/modelshelf /usr/local/bin/modelshelf
-COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 ENV MOUNT_BASE=/libraries \
     DATA_PATH=/data \
