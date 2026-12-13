@@ -1,0 +1,397 @@
+package httpapi
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"modelshelf/api/internal/auth"
+)
+
+type healthJSON struct {
+	Status         string `json:"status"`
+	DB             bool   `json:"db"`
+	SetupCompleted bool   `json:"setup_completed"`
+	PreviewMaxMB   int    `json:"preview_max_mb"`
+	Version        string `json:"version"`
+}
+
+// settingsJSON decodes the settings response (scan_interval stays a string).
+type settingsJSON struct {
+	Values struct {
+		ScanWorkers  int `json:"scan_workers"`
+		PreviewMaxMB int `json:"preview_max_mb"`
+	} `json:"values"`
+	Locked   map[string]bool `json:"locked"`
+	Database struct {
+		Host string `json:"host"`
+		Name string `json:"name"`
+	} `json:"database"`
+	MountBase string `json:"mount_base"`
+}
+
+func TestHealthDBDown(t *testing.T) {
+	h := NewServer(Deps{Boot: testBoot(t.TempDir()), DBReady: func() bool { return false }, Log: discardLog()})
+	rec := do(t, h, "GET", "/api/health", nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	got := decode[healthJSON](t, rec)
+	want := healthJSON{Status: "db_unavailable", DB: false, SetupCompleted: false, PreviewMaxMB: 150, Version: "dev"}
+	if got != want {
+		t.Fatalf("health %+v, want %+v", got, want)
+	}
+	// Endpoints that need the database answer 503 instead of touching it.
+	for _, p := range []string{"/api/setup", "/api/settings", "/api/libraries", "/api/mounts", "/api/scan/status"} {
+		wantStatus(t, do(t, h, "GET", p, nil), http.StatusServiceUnavailable, "db_unavailable")
+	}
+}
+
+func TestHealthDBUp(t *testing.T) {
+	e := newEnv(t, map[string]string{"PREVIEW_MAX_MB": "80"})
+	got := decode[healthJSON](t, e.do(t, "GET", "/api/health", nil))
+	want := healthJSON{Status: "ok", DB: true, SetupCompleted: false, PreviewMaxMB: 80, Version: "dev"}
+	if got != want {
+		t.Fatalf("health %+v, want %+v", got, want)
+	}
+}
+
+func TestSetupFlow(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints/minis", "other")
+	type completed struct {
+		Completed bool `json:"completed"`
+	}
+	if got := decode[completed](t, e.do(t, "GET", "/api/setup", nil)); got.Completed {
+		t.Fatal("completed before setup")
+	}
+
+	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{"settings": map[string]any{}, "libraries": []any{}}),
+		http.StatusBadRequest, "bad_request")
+
+	// Everything is validated before anything is written.
+	libs := []map[string]string{{"path": "prints", "label": "Prints"}}
+	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{
+		"settings": map[string]any{"scan_workers": 99}, "libraries": libs,
+	}), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{
+		"settings":  map[string]any{"scan_workers": 4},
+		"libraries": []map[string]string{{"path": "prints"}, {"path": "prints/minis"}},
+	}), http.StatusConflict, "conflict")
+	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{
+		"settings":  map[string]any{"scan_workers": 4},
+		"libraries": []map[string]string{{"path": "prints"}, {"path": "missing"}},
+	}), http.StatusBadRequest, "bad_request")
+	if n := len(decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries); n != 0 {
+		t.Fatalf("%d libraries written by rejected setup", n)
+	}
+	if got := decode[settingsJSON](t, e.do(t, "GET", "/api/settings", nil)); got.Values.ScanWorkers != 2 {
+		t.Fatalf("settings written by rejected setup: %+v", got.Values)
+	}
+
+	rec := e.do(t, "POST", "/api/setup", map[string]any{
+		"settings": map[string]any{"scan_workers": 4}, "libraries": libs,
+	})
+	wantStatus(t, rec, http.StatusCreated, "")
+	if !decode[completed](t, rec).Completed {
+		t.Fatalf("POST setup body %s", rec.Body.String())
+	}
+	if got := decode[completed](t, e.do(t, "GET", "/api/setup", nil)); !got.Completed {
+		t.Fatal("not completed after setup")
+	}
+	if got := decode[settingsJSON](t, e.do(t, "GET", "/api/settings", nil)); got.Values.ScanWorkers != 4 {
+		t.Fatalf("settings not saved: %+v", got.Values)
+	}
+	got := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries
+	if len(got) != 1 || got[0].RelPath != "prints" || got[0].Label != "Prints" || got[0].Path != filepath.Join(e.base, "prints") {
+		t.Fatalf("libraries %+v", got)
+	}
+	if st := decode[scanStatusJSON](t, e.do(t, "GET", "/api/scan/status", nil)); st.ScanRecord == nil {
+		t.Fatal("setup did not start a scan")
+	}
+
+	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{"libraries": libs}), http.StatusConflict, "conflict")
+}
+
+func TestSettingsNeverLeaksPassword(t *testing.T) {
+	e := newEnv(t, nil)
+	for _, p := range []string{"/api/settings", "/api/health", "/api/setup"} {
+		if body := e.do(t, "GET", p, nil).Body.String(); strings.Contains(body, "s3cret") {
+			t.Fatalf("%s leaks the password: %s", p, body)
+		}
+	}
+	got := decode[settingsJSON](t, e.do(t, "GET", "/api/settings", nil))
+	if got.Database.Host != "dbhost" || got.Database.Name != "modelshelf" || got.MountBase != e.base {
+		t.Fatalf("settings %+v", got)
+	}
+}
+
+func TestSettingsLocked(t *testing.T) {
+	e := newEnv(t, map[string]string{"SCAN_WORKERS": "3"})
+	got := decode[settingsJSON](t, e.do(t, "GET", "/api/settings", nil))
+	if !got.Locked["scan_workers"] || got.Values.ScanWorkers != 3 {
+		t.Fatalf("settings %+v", got)
+	}
+	wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"scan_workers": 4}), http.StatusConflict, "locked")
+	wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"preview_max_mb": 0}), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.do(t, "PUT", "/api/settings", "{not json"), http.StatusBadRequest, "bad_request")
+
+	rec := e.do(t, "PUT", "/api/settings", map[string]any{"preview_max_mb": 80})
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[settingsJSON](t, rec); got.Values.PreviewMaxMB != 80 || got.Database.Host != "dbhost" {
+		t.Fatalf("PUT response %+v", got)
+	}
+}
+
+func TestMountsConfined(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints/minis", "prints/terrain", "nas2", ".hidden")
+	e.writeFiles(t, "readme.txt", "prints/cover.png")
+
+	got := decode[mountsResponse](t, e.do(t, "GET", "/api/mounts", nil))
+	if got.Path != "" || fmt.Sprint(got.Dirs) != "[{nas2 nas2 false false} {prints prints false false}]" {
+		t.Fatalf("root listing %+v", got)
+	}
+	for _, p := range []string{"../", "..", "/etc", "prints/../../x"} {
+		wantStatus(t, e.do(t, "GET", "/api/mounts?path="+p, nil), http.StatusBadRequest, "bad_request")
+	}
+	wantStatus(t, e.do(t, "GET", "/api/mounts?path=nope", nil), http.StatusNotFound, "not_found")
+	wantStatus(t, e.do(t, "GET", "/api/mounts?path=readme.txt", nil), http.StatusNotFound, "not_found")
+
+	e.addLibrary(t, "prints")
+	got = decode[mountsResponse](t, e.do(t, "GET", "/api/mounts", nil))
+	if fmt.Sprint(got.Dirs) != "[{nas2 nas2 false false} {prints prints true false}]" {
+		t.Fatalf("root listing with library %+v", got)
+	}
+	got = decode[mountsResponse](t, e.do(t, "GET", "/api/mounts?path=prints/", nil))
+	if got.Path != "prints" || fmt.Sprint(got.Dirs) != "[{minis prints/minis false true} {terrain prints/terrain false true}]" {
+		t.Fatalf("prints listing %+v", got)
+	}
+	if strings.Contains(e.do(t, "GET", "/api/mounts", nil).Body.String(), "inside_library") {
+		t.Fatal("inside_library should be omitted when false")
+	}
+}
+
+func TestLibraryOverlap409(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints/minis", "nas2")
+	rec := e.do(t, "POST", "/api/libraries", map[string]string{"path": "prints", "label": "Prints"})
+	wantStatus(t, rec, http.StatusCreated, "")
+	lib := decode[libraryJSON](t, rec)
+	if lib.Path != filepath.Join(e.base, "prints") || lib.RelPath != "prints" || lib.Label != "Prints" || lib.State != "active" {
+		t.Fatalf("library %+v", lib)
+	}
+
+	for _, p := range []string{"prints/minis", "prints", "."} {
+		rec = e.do(t, "POST", "/api/libraries", map[string]string{"path": p})
+		wantStatus(t, rec, http.StatusConflict, "conflict")
+		if ov := decode[overlapBody](t, rec).Overlaps; ov == nil || ov.ID != lib.ID || ov.Label != "Prints" {
+			t.Fatalf("%s: overlap body %s", p, rec.Body.String())
+		}
+	}
+
+	wantStatus(t, e.do(t, "POST", "/api/libraries", map[string]string{"path": "../x"}), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.do(t, "POST", "/api/libraries", map[string]string{"path": ""}), http.StatusBadRequest, "bad_request")
+	rec = e.do(t, "POST", "/api/libraries", map[string]string{"path": "nope"})
+	wantStatus(t, rec, http.StatusBadRequest, "bad_request")
+	if msg := decode[errorBody](t, rec).Error.Message; msg != "Folder not found under the mount base" {
+		t.Fatalf("message %q", msg)
+	}
+
+	// Rename, remove, re-add keeps the id.
+	rec = e.do(t, "PATCH", fmt.Sprintf("/api/libraries/%d", lib.ID), map[string]string{"label": "Shelf"})
+	wantStatus(t, rec, http.StatusOK, "")
+	if got := decode[libraryJSON](t, rec); got.Label != "Shelf" {
+		t.Fatalf("renamed %+v", got)
+	}
+	wantStatus(t, e.do(t, "PATCH", "/api/libraries/999", map[string]string{"label": "x"}), http.StatusNotFound, "not_found")
+	wantStatus(t, e.do(t, "POST", fmt.Sprintf("/api/libraries/%d/remove", lib.ID), nil), http.StatusNoContent, "")
+	wantStatus(t, e.do(t, "POST", "/api/libraries/999/remove", nil), http.StatusNotFound, "not_found")
+	libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries
+	if len(libs) != 1 || libs[0].State != "removed" || libs[0].RemovedAt == nil {
+		t.Fatalf("after remove %+v", libs)
+	}
+	if id := e.addLibrary(t, "prints"); id != lib.ID {
+		t.Fatalf("re-add id %d, want %d", id, lib.ID)
+	}
+}
+
+func TestDeleteDataNeedsConfirm(t *testing.T) {
+	e := newEnv(t, nil)
+	e.writeFiles(t, "prints/Dragon/dragon.stl", "prints/Knight/knight.stl")
+	id := e.addLibrary(t, "prints")
+	if _, err := e.d.Runner.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	url := fmt.Sprintf("/api/libraries/%d?delete_data=true", id)
+
+	rec := e.do(t, "DELETE", url, nil)
+	wantStatus(t, rec, http.StatusBadRequest, "bad_request")
+	type countsBody struct {
+		Counts struct {
+			Models   int `json:"models"`
+			TagLinks int `json:"tag_links"`
+			Prints   int `json:"prints"`
+		} `json:"counts"`
+	}
+	if c := decode[countsBody](t, rec).Counts; c.Models != 2 || c.TagLinks != 0 || c.Prints != 0 {
+		t.Fatalf("counts %+v; body %s", c, rec.Body.String())
+	}
+	wantStatus(t, e.do(t, "DELETE", url+"&confirm=3", nil), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.do(t, "DELETE", fmt.Sprintf("/api/libraries/%d?confirm=2", id), nil), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.do(t, "DELETE", "/api/libraries/999?delete_data=true&confirm=0", nil), http.StatusNotFound, "not_found")
+	wantStatus(t, e.do(t, "DELETE", url+"&confirm=2", nil), http.StatusNoContent, "")
+	if libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries; len(libs) != 0 {
+		t.Fatalf("library still listed: %+v", libs)
+	}
+}
+
+func TestScanEndpointConflict(t *testing.T) {
+	e := newEnv(t, nil)
+	e.writeFiles(t, "prints/Dragon/dragon.stl")
+	id := e.addLibrary(t, "prints")
+	ctx := context.Background()
+
+	conn, err := e.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `select pg_advisory_lock($1)`, e.d.Runner.LockKey); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil), http.StatusConflict, "conflict")
+	wantStatus(t, e.do(t, "POST", fmt.Sprintf("/api/libraries/%d/scan", id), nil), http.StatusConflict, "conflict")
+	if st := decode[scanStatusJSON](t, e.do(t, "GET", "/api/scan/status", nil)); !st.Running || st.ScanRecord != nil {
+		t.Fatalf("status while locked %+v", st)
+	}
+	if _, err := conn.Exec(ctx, `select pg_advisory_unlock($1)`, e.d.Runner.LockKey); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := e.do(t, "POST", fmt.Sprintf("/api/libraries/%d/scan", id), nil)
+	wantStatus(t, rec, http.StatusAccepted, "")
+	scanID := decode[struct {
+		ScanID int64 `json:"scan_id"`
+	}](t, rec).ScanID
+	if scanID <= 0 {
+		t.Fatalf("scan_id %d", scanID)
+	}
+	st := decode[scanStatusJSON](t, e.do(t, "GET", "/api/scan/status", nil))
+	if st.ScanRecord == nil || st.ID != scanID {
+		t.Fatalf("status %+v, want scan %d", st, scanID)
+	}
+	wantStatus(t, e.do(t, "POST", "/api/libraries/999/scan", nil), http.StatusNotFound, "not_found")
+	wantStatus(t, e.do(t, "POST", fmt.Sprintf("/api/libraries/%d/remove", id), nil), http.StatusNoContent, "")
+	wantStatus(t, e.do(t, "POST", fmt.Sprintf("/api/libraries/%d/scan", id), nil), http.StatusNotFound, "not_found")
+}
+
+func TestCORSBootstrap(t *testing.T) {
+	e := newEnv(t, nil)
+	acao := func(origin string) string {
+		return e.do(t, "GET", "/api/health", nil, "Origin", origin).Header().Get("Access-Control-Allow-Origin")
+	}
+	if got := acao("https://anything.example"); got != "https://anything.example" {
+		t.Fatalf("bootstrap ACAO %q", got)
+	}
+	// Stored as entered; compared case-insensitively.
+	wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"cors_origins": []string{"https://Models.LAN"}}), http.StatusOK, "")
+	if got := acao("https://models.lan"); got != "https://models.lan" {
+		t.Fatalf("allowed origin ACAO %q", got)
+	}
+	if got := acao("https://evil.example"); got != "" {
+		t.Fatalf("other origin ACAO %q", got)
+	}
+	if got := e.do(t, "GET", "/api/health", nil).Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("no-origin ACAO %q", got)
+	}
+
+	rec := e.do(t, "OPTIONS", "/api/settings", nil, "Origin", "https://models.lan", "Access-Control-Request-Method", "PUT")
+	wantStatus(t, rec, http.StatusNoContent, "")
+	h := rec.Header()
+	if h.Get("Access-Control-Allow-Origin") != "https://models.lan" ||
+		h.Get("Access-Control-Allow-Methods") != "GET, POST, PUT, PATCH, DELETE, OPTIONS" ||
+		h.Get("Access-Control-Allow-Headers") != "Content-Type" || h.Get("Access-Control-Allow-Credentials") != "" {
+		t.Fatalf("preflight headers %v", h)
+	}
+	rec = e.do(t, "OPTIONS", "/api/settings", nil, "Origin", "https://evil.example", "Access-Control-Request-Method", "PUT")
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("disallowed preflight %d %v", rec.Code, rec.Header())
+	}
+}
+
+func TestCORSEnvOrigins(t *testing.T) {
+	e := newEnv(t, map[string]string{"CORS_ORIGINS": "https://env.lan"})
+	if got := e.do(t, "GET", "/api/health", nil, "Origin", "https://other.lan").Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("ACAO %q with env origins set", got)
+	}
+}
+
+func TestMutationsCallCan(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints")
+	id := e.addLibrary(t, "prints")
+
+	orig := auth.Can
+	t.Cleanup(func() { auth.Can = orig })
+	var got []auth.Action
+	auth.Can = func(u auth.User, a auth.Action, _ any) bool {
+		if u.Username != "Local" {
+			t.Errorf("Can called with user %+v", u)
+		}
+		got = append(got, a)
+		return false
+	}
+	cases := []struct {
+		method, path string
+		body         any
+		action       auth.Action
+	}{
+		{"POST", "/api/setup", map[string]any{"libraries": []map[string]string{{"path": "prints"}}}, auth.SettingsWrite},
+		{"PUT", "/api/settings", map[string]any{"scan_workers": 3}, auth.SettingsWrite},
+		{"POST", "/api/libraries", map[string]string{"path": "prints"}, auth.LibraryWrite},
+		{"PATCH", fmt.Sprintf("/api/libraries/%d", id), map[string]string{"label": "x"}, auth.LibraryWrite},
+		{"POST", fmt.Sprintf("/api/libraries/%d/remove", id), nil, auth.LibraryWrite},
+		{"DELETE", fmt.Sprintf("/api/libraries/%d?delete_data=true&confirm=0", id), nil, auth.LibraryWrite},
+		{"POST", "/api/scan", nil, auth.ScanStart},
+		{"POST", fmt.Sprintf("/api/libraries/%d/scan", id), nil, auth.ScanStart},
+	}
+	for _, c := range cases {
+		got = nil
+		wantStatus(t, e.do(t, c.method, c.path, c.body), http.StatusForbidden, "forbidden")
+		if len(got) != 1 || got[0] != c.action {
+			t.Fatalf("%s %s: Can actions %v, want [%s]", c.method, c.path, got, c.action)
+		}
+	}
+	auth.Can = orig
+	libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries
+	if len(libs) != 1 || libs[0].Label != "" || libs[0].State != "active" {
+		t.Fatalf("denied mutations changed data: %+v", libs)
+	}
+}
+
+func TestRecoverReturns500(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /boom", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	h := withMiddleware(mux, &server{Deps: Deps{Log: discardLog()}, origins: &originCache{}})
+	wantStatus(t, do(t, h, "GET", "/boom", nil), http.StatusInternalServerError, "internal")
+}
+
+func TestQueryInt(t *testing.T) {
+	cases := []struct {
+		q    string
+		want int
+		ok   bool
+	}{
+		{"", 1, true}, {"page=3", 3, true}, {"page=0", 1, true}, {"page=500", 100, true},
+		{"page=x", 0, false}, {"page=1.5", 0, false},
+	}
+	for _, c := range cases {
+		r, _ := http.NewRequest("GET", "/?"+c.q, nil)
+		got, err := queryInt(r, "page", 1, 1, 100)
+		if (err == nil) != c.ok || (c.ok && got != c.want) {
+			t.Errorf("%q: got %d, %v", c.q, got, err)
+		}
+	}
+}

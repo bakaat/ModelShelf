@@ -213,3 +213,25 @@ func TestSetupCompleted(t *testing.T) {
 		t.Fatalf("after: %v %v", ok, err)
 	}
 }
+
+func TestValidateDoesNotWrite(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+	s := NewStore(pool, envMap(map[string]string{"SCAN_WORKERS": "3"}))
+	if err := s.Validate(map[string]json.RawMessage{"preview_max_mb": raw(`10`)}); err != nil {
+		t.Fatalf("valid patch: %v", err)
+	}
+	if got, _ := s.Get(ctx); got.Values.PreviewMaxMB != 150 {
+		t.Fatalf("Validate wrote: %+v", got.Values)
+	}
+	var ve *ValidationError
+	if err := s.Validate(map[string]json.RawMessage{"preview_max_mb": raw(`0`)}); !errors.As(err, &ve) || ve.Field != "preview_max_mb" {
+		t.Fatalf("want ValidationError for preview_max_mb, got %v", err)
+	}
+	if err := s.Validate(map[string]json.RawMessage{"nope": raw(`1`)}); !errors.As(err, &ve) || ve.Field != "nope" {
+		t.Fatalf("want ValidationError for unknown key, got %v", err)
+	}
+	if err := s.Validate(map[string]json.RawMessage{"scan_workers": raw(`4`)}); !errors.Is(err, ErrLocked) {
+		t.Fatalf("want ErrLocked, got %v", err)
+	}
+}

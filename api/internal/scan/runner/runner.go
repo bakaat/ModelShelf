@@ -84,6 +84,21 @@ func (r *Runner) Start(ctx context.Context, libraryIDs []int64) (int64, error) {
 	return id, nil
 }
 
+// Running reports whether any session, in any api replica, holds the scan
+// lock.
+func (r *Runner) Running(ctx context.Context) (bool, error) {
+	// A bigint advisory key shows in pg_locks as classid (high 32 bits),
+	// objid (low 32 bits) and objsubid 1.
+	k := uint64(r.lockKey()) // #nosec G115 -- bit reinterpretation is intended
+	var held bool
+	err := r.Store.Pool.QueryRow(ctx, `select exists (select 1 from pg_locks
+		where locktype = 'advisory' and granted and objsubid = 1
+		  and database = (select oid from pg_database where datname = current_database())
+		  and classid::bigint = $1 and objid::bigint = $2)`,
+		int64(k>>32), int64(k&0xffffffff)).Scan(&held) // #nosec G115 -- both fit in 32 bits
+	return held, err
+}
+
 // begin takes the scan lock on a dedicated connection and inserts the scan
 // row. On success the caller owns conn and must pass it to execute.
 func (r *Runner) begin(ctx context.Context) (*pgxpool.Conn, int64, error) {

@@ -731,3 +731,28 @@ func TestThumbnailRetriedWhenKeyMissing(t *testing.T) {
 		t.Errorf("unchanged key rewritten")
 	}
 }
+
+func TestRunningReflectsLock(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if running, err := f.r.Running(ctx); err != nil || running {
+		t.Fatalf("idle: running=%v err=%v", running, err)
+	}
+	conn, err := f.st.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `select pg_advisory_lock($1)`, f.r.LockKey); err != nil {
+		t.Fatal(err)
+	}
+	if running, err := f.r.Running(ctx); err != nil || !running {
+		t.Fatalf("locked: running=%v err=%v", running, err)
+	}
+	if _, err := conn.Exec(ctx, `select pg_advisory_unlock($1)`, f.r.LockKey); err != nil {
+		t.Fatal(err)
+	}
+	if running, err := f.r.Running(ctx); err != nil || running {
+		t.Fatalf("unlocked: running=%v err=%v", running, err)
+	}
+}

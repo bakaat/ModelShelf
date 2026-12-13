@@ -263,23 +263,33 @@ func (s *Store) Get(ctx context.Context) (Effective, error) {
 	return s.resolve(stored)
 }
 
-// Update validates the whole patch, then writes it atomically. It returns
-// ErrLocked when any key is set by environment.
-func (s *Store) Update(ctx context.Context, patch map[string]json.RawMessage) (Effective, error) {
+// Validate checks patch as Update would, without writing: it returns a
+// *ValidationError for an unknown key or invalid value, else ErrLocked when
+// any key is set by environment.
+func (s *Store) Validate(patch map[string]json.RawMessage) error {
 	var scratch Values
 	for key, raw := range patch {
 		f := fieldByKey(key)
 		if f == nil {
-			return Effective{}, &ValidationError{Field: key, Msg: "unknown setting"}
+			return &ValidationError{Field: key, Msg: "unknown setting"}
 		}
 		if err := f.apply(&scratch, raw); err != nil {
-			return Effective{}, &ValidationError{Field: key, Msg: err.Error()}
+			return &ValidationError{Field: key, Msg: err.Error()}
 		}
 	}
 	for key := range patch {
 		if strings.TrimSpace(s.getenv(fieldByKey(key).env)) != "" {
-			return Effective{}, fmt.Errorf("%w: %s", ErrLocked, key)
+			return fmt.Errorf("%w: %s", ErrLocked, key)
 		}
+	}
+	return nil
+}
+
+// Update validates the whole patch, then writes it atomically. It returns
+// ErrLocked when any key is set by environment.
+func (s *Store) Update(ctx context.Context, patch map[string]json.RawMessage) (Effective, error) {
+	if err := s.Validate(patch); err != nil {
+		return Effective{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
