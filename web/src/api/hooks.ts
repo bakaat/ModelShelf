@@ -180,6 +180,7 @@ export function useUpdateSettings() {
     onSuccess: (updated) => {
       qc.setQueryData(queryKeys.settings(), updated);
       void qc.invalidateQueries({ queryKey: ["health"] });
+      void qc.invalidateQueries({ queryKey: ["model"] });
     },
   });
 }
@@ -260,6 +261,7 @@ export function useRenameModel(id: number) {
     onSuccess: (detail) => {
       qc.setQueryData(queryKeys.model(id), detail);
       void qc.invalidateQueries({ queryKey: ["models"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.missing() });
     },
   });
 }
@@ -318,6 +320,7 @@ export function useMigrateMissing() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.missing() });
       void qc.invalidateQueries({ queryKey: ["models"] });
+      void qc.invalidateQueries({ queryKey: ["model"] });
       void qc.invalidateQueries({ queryKey: queryKeys.tags() });
     },
   });
@@ -342,9 +345,10 @@ export function useDeleteMissing() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (missingId: number) => client.send<void>("DELETE", `/api/missing/${missingId}`),
-    onSuccess: () => {
+    onSuccess: (_data, missingId) => {
       void qc.invalidateQueries({ queryKey: queryKeys.missing() });
       void qc.invalidateQueries({ queryKey: ["models"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.model(missingId) });
     },
   });
 }

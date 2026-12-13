@@ -144,6 +144,7 @@ func (s *server) cors(next http.Handler) http.Handler {
 			if s.originAllowed(r.Context(), origin) {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", origin)
+				h.Set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges")
 				if preflight {
 					h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 					h.Set("Access-Control-Allow-Headers", "Content-Type")

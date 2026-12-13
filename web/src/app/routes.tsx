@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { ListPage } from "../features/list/ListPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { SetupWizard } from "../features/setup/SetupWizard";
@@ -17,6 +17,14 @@ function Placeholder({ title }: { title: string }) {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route
+        path="/"
+        element={
+          <Gate>
+            <ListPage />
+          </Gate>
+        }
+      />
       <Route
         path="/setup"
         element={
@@ -49,14 +57,7 @@ export function AppRoutes() {
           </Gate>
         }
       />
-      <Route
-        path="*"
-        element={
-          <Gate>
-            <ListPage />
-          </Gate>
-        }
-      />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

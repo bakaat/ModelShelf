@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -89,5 +90,19 @@ func TestOpenRetriesUntilContextDone(t *testing.T) {
 	}
 	if n.Load() < 2 {
 		t.Fatalf("want >=2 attempts logged, got %d", n.Load())
+	}
+}
+
+func TestOpenParseErrorRedactsPassword(t *testing.T) {
+	const secret = "CanaryDBPass42"
+	var n atomic.Int32
+	log := slog.New(countHandler{&n})
+	_, err := db.Open(context.Background(), "postgres://u:"+secret+"@host:notaport/db",
+		db.RetryPolicy{Initial: 10 * time.Millisecond, Max: 10 * time.Millisecond}, log)
+	if err == nil {
+		t.Fatal("expected parse error")
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatalf("db.Open error leaked password: %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useModels } from "../../api/hooks";
 import type { ListModelsQuery } from "../../api/types";
 import { FilterRail } from "./FilterRail";
@@ -37,6 +37,11 @@ export function ListPage() {
     saveViewMode(next);
   };
 
+  const handleSearchChange = useCallback(
+    (q: string) => set({ q: q || undefined }, { replace: true }),
+    [set]
+  );
+
   const total = models.data?.total ?? 0;
   const page = models.data?.page ?? query.page ?? 1;
   const perPage = models.data?.per_page ?? query.per_page ?? 48;
@@ -46,10 +51,7 @@ export function ListPage() {
   return (
     <div className="app-shell">
       <div className="app-frame">
-        <TopBar
-          search={query.q ?? ""}
-          onSearchChange={(q) => set({ q: q || undefined }, { replace: true })}
-        />
+        <TopBar search={query.q ?? ""} onSearchChange={handleSearchChange} />
         <MissingBanner />
         <div className="body-layout">
           <FilterRail query={query} onChange={set} />

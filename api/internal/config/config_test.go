@@ -57,10 +57,23 @@ func TestLoadBootstrapEscapesPassword(t *testing.T) {
 }
 
 func TestLoadBootstrapInvalid(t *testing.T) {
-	for _, c := range []struct{ k, v string }{{"PUID", "abc"}, {"PGID", "x"}, {"UMASK", "999"}} {
+	for _, c := range []struct{ k, v string }{{"PUID", "abc"}, {"PGID", "x"}, {"UMASK", "999"}, {"DB_PORT", "abc"}, {"DB_PORT", "70000"}} {
 		_, err := LoadBootstrap(env(map[string]string{c.k: c.v}))
 		if err == nil || !strings.Contains(err.Error(), c.k) {
 			t.Errorf("%s=%s: err = %v, want error naming %s", c.k, c.v, err, c.k)
 		}
+	}
+}
+
+func TestLoadBootstrapErrorRedactsPassword(t *testing.T) {
+	const secret = "SuperSecretPW99"
+	_, err := LoadBootstrap(env(map[string]string{
+		"DATABASE_URL": "postgres://user:" + secret + "@host:bad port/db",
+	}))
+	if err == nil {
+		t.Fatal("expected error for malformed DATABASE_URL")
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatalf("error leaked password: %v", err)
 	}
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useApi } from "../../api/context";
 import { useCompleteSetup, useMounts, useSettings } from "../../api/hooks";
 import type { SettingsValues } from "../../api/types";
 import {
@@ -13,6 +14,7 @@ const STEPS = ["Check", "Libraries", "Scanning", "Access"] as const;
 
 export function SetupWizard() {
   const navigate = useNavigate();
+  const { base } = useApi();
   const settingsQuery = useSettings();
   const rootMounts = useMounts("");
   const completeSetup = useCompleteSetup();
@@ -22,11 +24,29 @@ export function SetupWizard() {
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const crossOrigin = (() => {
+    if (!base) return false;
+    try {
+      return new URL(base, window.location.origin).origin !== window.location.origin;
+    } catch {
+      return false;
+    }
+  })();
+
   useEffect(() => {
     if (settingsQuery.data && !draft) {
-      setDraft(settingsQuery.data.values);
+      const vals = settingsQuery.data.values;
+      if (
+        crossOrigin &&
+        !settingsQuery.data.locked.cors_origins &&
+        vals.cors_origins.length === 0
+      ) {
+        setDraft({ ...vals, cors_origins: [window.location.origin] });
+      } else {
+        setDraft(vals);
+      }
     }
-  }, [settingsQuery.data, draft]);
+  }, [settingsQuery.data, draft, crossOrigin]);
 
   if (settingsQuery.isError) {
     return (
@@ -157,7 +177,18 @@ export function SetupWizard() {
         )}
 
         {step === 3 && (
-          <SettingsForm value={draft} locked={locked} onChange={setDraft} section="access" />
+          <div className="stack">
+            {crossOrigin &&
+              !locked.cors_origins &&
+              !draft.cors_origins.includes(window.location.origin) && (
+                <div className="alert-warn" role="alert">
+                  The API is on a different origin than this page ({window.location.origin}). Include{" "}
+                  <span className="mono">{window.location.origin}</span> in Allowed CORS origins or
+                  writes will be blocked after setup finishes.
+                </div>
+              )}
+            <SettingsForm value={draft} locked={locked} onChange={setDraft} section="access" />
+          </div>
         )}
 
         <div className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>

@@ -3,8 +3,10 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,10 +17,15 @@ type RetryPolicy struct{ Initial, Max time.Duration }
 
 // Open connects and pings, retrying with backoff until it succeeds or ctx is done.
 // On ctx end it returns the context error.
-func Open(ctx context.Context, url string, retry RetryPolicy, log *slog.Logger) (*pgxpool.Pool, error) {
-	cfg, err := pgxpool.ParseConfig(url)
+func Open(ctx context.Context, dsn string, retry RetryPolicy, log *slog.Logger) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("parse database url: %w", err)
+		// Never return raw *url.Error strings that could embed DB_PASSWORD.
+		var ue *url.Error
+		if errors.As(err, &ue) && ue.Err != nil {
+			return nil, fmt.Errorf("parse database url: %w", ue.Err)
+		}
+		return nil, errors.New("parse database url: invalid connection string")
 	}
 	return openConfig(ctx, cfg, retry, log)
 }

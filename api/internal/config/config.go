@@ -2,7 +2,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -51,7 +53,12 @@ func LoadBootstrap(getenv func(string) string) (Bootstrap, error) {
 	if raw := getenv("DATABASE_URL"); raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil {
-			return Bootstrap{}, fmt.Errorf("invalid DATABASE_URL: %w", err)
+			// Strip the raw URL from *url.Error so credentials never appear in errors.
+			var ue *url.Error
+			if errors.As(err, &ue) && ue.Err != nil {
+				return Bootstrap{}, fmt.Errorf("invalid DATABASE_URL: %w", ue.Err)
+			}
+			return Bootstrap{}, errors.New("invalid DATABASE_URL")
 		}
 		b.DatabaseURL = raw
 		b.DBHost = u.Hostname()
@@ -60,11 +67,15 @@ func LoadBootstrap(getenv func(string) string) (Bootstrap, error) {
 	}
 
 	b.DBHost = get("DB_HOST", "postgres")
+	portStr := get("DB_PORT", "5432")
+	if p, err := strconv.Atoi(portStr); err != nil || p < 1 || p > 65535 {
+		return Bootstrap{}, fmt.Errorf("invalid DB_PORT: want 1-65535")
+	}
 	b.DBName = get("DB_NAME", "modelshelf")
 	u := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(get("DB_USER", "modelshelf"), getenv("DB_PASSWORD")),
-		Host:     b.DBHost + ":" + get("DB_PORT", "5432"),
+		Host:     net.JoinHostPort(b.DBHost, portStr),
 		Path:     "/" + b.DBName,
 		RawQuery: url.Values{"sslmode": {get("DB_SSLMODE", "disable")}}.Encode(),
 	}

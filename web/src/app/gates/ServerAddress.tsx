@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useApi } from "../../api/context";
+import { SERVER_KEY } from "../../config";
 
 export function ServerAddress({
   onRetry,
@@ -11,6 +12,14 @@ export function ServerAddress({
   const { base, setApiBase, resetApiBase } = useApi();
   const [input, setInput] = useState(base ?? "");
   const [error, setError] = useState<string | null>(null);
+
+  const hasStoredBase = (() => {
+    try {
+      return Boolean(window.localStorage.getItem(SERVER_KEY));
+    } catch {
+      return false;
+    }
+  })();
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -59,7 +68,7 @@ export function ServerAddress({
             <button type="button" onClick={onRetry}>
               Retry
             </button>
-            {base && (
+            {hasStoredBase && (
               <button
                 type="button"
                 onClick={() => {
