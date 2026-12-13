@@ -219,16 +219,18 @@ EP conformance review, and Ship/close reconciliation.
 
 ### Common commands
 
-| Action  | Command                          |
-|---------|----------------------------------|
-| Setup   | `<your build tool here>`         |
-| Tests   | `<your test runner here>`        |
-| Gates   | `<your precommit command here>`  |
+| Action  | Command                                          |
+|---------|--------------------------------------------------|
+| Setup   | `brew install postgresql@16 && cd web && npm ci` |
+| Tests   | `make test-api test-web`                         |
+| Gates   | `make gates`                                     |
+
+Spec and plan: `docs/superpowers/specs/` and
+`docs/superpowers/plans/2026-12-13-model-shelf.md`.
 
 ### Load-bearing invariants
 
-<!-- Replace with your project's top 3-5 invariants. -->
-
-- ...
-- ...
-- ...
+- The api never writes, renames or deletes anything under a library or `MOUNT_BASE`. Only `DATA_PATH` is writable.
+- Files are addressed by DB id only; no endpoint accepts a filesystem path, except `GET /api/mounts?path=`, which is relative to `MOUNT_BASE` and re-validated (spec section 8).
+- Symlinks are never followed (scanner, folder picker, file serving).
+- `DB_PASSWORD` is never returned by any endpoint.
