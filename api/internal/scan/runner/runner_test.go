@@ -797,3 +797,24 @@ func TestRecoverStaleFailsInterruptedScans(t *testing.T) {
 		t.Fatalf("lock still held after recovery: running=%v err=%v", running, err)
 	}
 }
+
+// A scan start, holding the lock, closes rows left running by a crash in
+// any replica, not only at startup.
+func TestScanStartFailsLeftoverRunningScan(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	stale, err := f.st.BeginScan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.Run(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var status, reason string
+	if err := f.st.Pool.QueryRow(ctx, `select status, coalesce(error, '') from scans where id = $1`, stale).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" || reason != "interrupted" {
+		t.Fatalf("leftover scan: status=%q error=%q", status, reason)
+	}
+}

@@ -174,6 +174,12 @@ func (r *Runner) begin(ctx context.Context) (*pgxpool.Conn, int64, error) {
 		conn.Release()
 		return nil, 0, ErrBusy
 	}
+	// Holding the lock, any running row is left over from a crashed
+	// process (possibly another replica): close it before starting.
+	if _, err := r.Store.FailRunningScans(ctx, "interrupted"); err != nil {
+		r.unlock(conn)
+		return nil, 0, err
+	}
 	id, err := r.Store.BeginScan(ctx)
 	if err != nil {
 		r.unlock(conn)
