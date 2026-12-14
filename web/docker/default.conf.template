@@ -32,6 +32,12 @@ server {
         client_max_body_size 1m;
     }
 
+    # index.html names the hashed bundles; never cache it, or an upgrade
+    # keeps serving the old app.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
     location / {
         try_files $uri /index.html;
     }
