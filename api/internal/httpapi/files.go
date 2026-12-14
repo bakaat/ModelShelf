@@ -153,12 +153,12 @@ func (s *server) getThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key, err := s.Store.FileThumbKey(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || key == "" {
-		writeError(w, http.StatusNotFound, codeNotFound, "Thumbnail not found")
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.internalError(w, r, err)
 		return
 	}
-	if err != nil {
-		s.internalError(w, r, err)
+	if err != nil || key == "" {
+		writeError(w, http.StatusNotFound, codeNotFound, "Thumbnail not found")
 		return
 	}
 	if strings.ContainsAny(key, `/\`) {

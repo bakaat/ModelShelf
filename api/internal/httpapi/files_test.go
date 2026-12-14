@@ -453,3 +453,18 @@ func TestDownloadAllSkipsUnreadableFile(t *testing.T) {
 		t.Fatalf("entries %q, want %q", names, want)
 	}
 }
+
+func TestThumbDBErrorIs500(t *testing.T) {
+	e := newEnv(t, nil)
+	e.withThumbs(t)
+	e.writeFile(t, "prints/Dragon/dragon.stl", []byte("solid"))
+	e.writeFile(t, "prints/Dragon/cover.png", []byte("png"))
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	fid := e.fileID(t, "Dragon", "cover.png")
+	// Break the query so FileThumbKey fails with a real DB error.
+	if _, err := e.d.Store.Pool.Exec(context.Background(), `alter table files rename to files_gone`); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, e.do(t, "GET", fmt.Sprintf("/api/files/%d/thumb", fid), nil), http.StatusInternalServerError, "internal")
+}
