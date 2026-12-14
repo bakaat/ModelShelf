@@ -42,6 +42,11 @@ function buildQuery(q?: QueryParams): string {
   return qs ? `?${qs}` : "";
 }
 
+// A 403 "forbidden" is the api refusing a write from this page's origin
+// (auth always allows in v1), so say how to fix it.
+export const FORBIDDEN_ORIGIN_MESSAGE =
+  "This address isn't in the allowed web origins. Add it in Settings → Access, or set CORS_ORIGINS.";
+
 async function parseResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) {
     return undefined as T;
@@ -67,7 +72,11 @@ async function parseResponse<T>(res: Response): Promise<T> {
         const errRec = errObj as Record<string, unknown>;
         const code = typeof errRec.code === "string" && errRec.code ? errRec.code : "error";
         const message =
-          typeof errRec.message === "string" && errRec.message ? errRec.message : fallbackMsg;
+          res.status === 403 && code === "forbidden"
+            ? FORBIDDEN_ORIGIN_MESSAGE
+            : typeof errRec.message === "string" && errRec.message
+              ? errRec.message
+              : fallbackMsg;
         throw new ApiError(res.status, code, message, record);
       }
     }

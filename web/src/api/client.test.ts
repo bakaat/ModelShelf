@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, createClient } from "./client";
+import { ApiError, createClient, FORBIDDEN_ORIGIN_MESSAGE } from "./client";
 
 describe("ApiClient", () => {
   afterEach(() => {
@@ -46,6 +46,25 @@ describe("ApiClient", () => {
       expect(err).toBeInstanceOf(ApiError);
       expect((err as ApiError).data).toMatchObject({ overlaps: { id: 2, label: "Prints" } });
     }
+  });
+
+  it("maps a 403 forbidden to the allowed-origins message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ error: { code: "forbidden", message: "Origin not allowed." } }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    const client = createClient("https://api.lan");
+    await expect(client.send("POST", "/api/scan")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 403,
+      code: "forbidden",
+      message: FORBIDDEN_ORIGIN_MESSAGE,
+    });
   });
 
   it("handles 204 No Content without trying to parse JSON", async () => {
