@@ -49,6 +49,12 @@ export function SettingsPage() {
     }
   };
 
+  const onDraftChange = (next: SettingsValues) => {
+    setSavedMsg(null);
+    setDirty(true);
+    setDraft(next);
+  };
+
   const allLocked =
     settingsQuery.data !== undefined &&
     Object.keys(unlockedSettingsPatch(settingsQuery.data.values, settingsQuery.data.locked))
@@ -125,14 +131,19 @@ export function SettingsPage() {
         {savedMsg && <div className="alert-ok">{savedMsg}</div>}
         {settingsQuery.data && draft && (
           <form onSubmit={(e) => void handleSave(e)} className="stack">
+            <h3 style={{ margin: 0, fontSize: 14 }}>Scanning</h3>
             <SettingsForm
               value={draft}
               locked={settingsQuery.data.locked}
-              onChange={(next) => {
-                setSavedMsg(null);
-                setDirty(true);
-                setDraft(next);
-              }}
+              onChange={onDraftChange}
+              section="scanning"
+            />
+            <h3 style={{ margin: 0, fontSize: 14 }}>Access</h3>
+            <SettingsForm
+              value={draft}
+              locked={settingsQuery.data.locked}
+              onChange={onDraftChange}
+              section="access"
             />
             <div className="row">
               <button

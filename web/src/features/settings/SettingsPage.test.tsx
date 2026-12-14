@@ -70,6 +70,9 @@ describe("SettingsPage", () => {
 
     const user = userEvent.setup();
     expect(await screen.findByText("postgres")).toBeInTheDocument();
+    // "Settings → Access" (UI and api copy) must point at a real section.
+    expect(screen.getByRole("heading", { name: "Scanning" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Access" })).toBeInTheDocument();
     await user.click(screen.getByLabelText(/Scan on start/i));
     await user.click(screen.getByRole("button", { name: /Save settings/i }));
 
