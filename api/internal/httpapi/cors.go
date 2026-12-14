@@ -136,10 +136,6 @@ func (s *server) cors(next http.Handler) http.Handler {
 		w.Header().Add("Vary", "Origin")
 		origin := r.Header.Get("Origin")
 		preflight := r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
-		if origin != "" && !safeMethod(r.Method) && !s.writeOriginAllowed(r, origin) {
-			writeError(w, http.StatusForbidden, codeForbidden, msgOriginNotAllowed)
-			return
-		}
 		if origin != "" {
 			if s.originAllowed(r.Context(), origin) {
 				h := w.Header()
@@ -151,6 +147,12 @@ func (s *server) cors(next http.Handler) http.Handler {
 					h.Set("Access-Control-Max-Age", "600")
 				}
 			}
+		}
+		// After the CORS headers, so a readable origin can see why its
+		// write was refused.
+		if origin != "" && !safeMethod(r.Method) && !s.writeOriginAllowed(r, origin) {
+			writeError(w, http.StatusForbidden, codeForbidden, msgOriginNotAllowed)
+			return
 		}
 		if preflight {
 			w.WriteHeader(http.StatusNoContent)

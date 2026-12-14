@@ -421,10 +421,28 @@ func TestCrossOriginWriteBlocked(t *testing.T) {
 	if rec.Header().Get("Vary") != "Origin" {
 		t.Fatalf("Vary %q", rec.Header().Get("Vary"))
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("ACAO %q for an origin that may not read", got)
+	}
 	if libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries; libs[0].State != "active" {
 		t.Fatalf("library changed by blocked request: %+v", libs[0])
 	}
 	wantStatus(t, e.do(t, "POST", url, nil, "Origin", "https://models.lan"), http.StatusNoContent, "")
+}
+
+// A refused write from an origin that may still read (no origins
+// configured, setup done) carries ACAO, so the SPA can read the 403.
+func TestCrossOriginWriteRefusalReadable(t *testing.T) {
+	e := newEnv(t, nil)
+	e.completeSetup(t)
+	rec := e.do(t, "POST", "/api/scan", nil, "Origin", "https://nas.lan")
+	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://nas.lan" {
+		t.Fatalf("ACAO %q", got)
+	}
+	if rec.Header().Get("Vary") != "Origin" {
+		t.Fatalf("Vary %q", rec.Header().Get("Vary"))
+	}
 }
 
 func TestCrossOriginWriteEnvOrigins(t *testing.T) {
