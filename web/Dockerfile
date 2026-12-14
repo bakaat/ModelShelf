@@ -1,4 +1,6 @@
-FROM node:24-alpine AS build
+# syntax=docker/dockerfile:1
+
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /src
 
 COPY package.json package-lock.json ./
@@ -11,8 +13,7 @@ FROM nginxinc/nginx-unprivileged:1.28-alpine
 
 COPY --from=build --chown=101:101 /src/dist /usr/share/nginx/html
 COPY --chown=101:101 docker/default.conf.template /etc/nginx/templates/default.conf.template
-COPY --chown=101:101 docker/40-config-js.sh /docker-entrypoint.d/40-config-js.sh
-RUN chmod 0755 /docker-entrypoint.d/40-config-js.sh
+COPY --chmod=0755 docker/40-config-js.sh /docker-entrypoint.d/40-config-js.sh
 
 ENV API_UPSTREAM=http://modelshelf-api:8080 \
     API_URL= \

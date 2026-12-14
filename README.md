@@ -30,6 +30,7 @@ Works on Linux, Unraid Compose Manager, Synology Container Manager, and QNAP Con
    ```bash
    docker compose -f deploy/docker-compose.yml up -d --build
    ```
+   Local builds need BuildKit (the default builder since Docker 23); the legacy builder is not supported.
    *(To pull prebuilt GHCR images instead of building locally, set `GHCR_OWNER` and run `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d`.)*
 3. Open `http://<host>:8080` and walk through the **Setup Wizard** to choose which mounted folders to index as libraries.
 
