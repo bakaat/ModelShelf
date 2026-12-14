@@ -141,6 +141,8 @@ export default function ModelViewer({ url, kind, onError }: ModelViewerProps) {
         disposeObject(meshRoot);
       }
       activeRenderer.dispose();
+      // dispose() keeps the WebGL context; browsers cap live contexts (~16).
+      activeRenderer.forceContextLoss();
       if (activeRenderer.domElement.parentNode === host) {
         host.removeChild(activeRenderer.domElement);
       }
