@@ -63,4 +63,26 @@ describe("TagEditor", () => {
       expect(sentBodies[1]).toEqual([]);
     });
   });
+
+  it("rejects tags containing commas without calling the api", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ tags: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ApiClientProvider initialBase="">
+          <TagEditor modelId={7} tags={[]} />
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Add tag/i), "red, blue{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/can't contain commas/i);
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === "PUT")).toBe(false);
+  });
 });

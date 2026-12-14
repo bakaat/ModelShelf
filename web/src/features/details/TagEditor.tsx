@@ -22,6 +22,11 @@ export function TagEditor({ modelId, tags }: { modelId: number; tags: string[] }
   const addTag = async (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
+    // The tag filter sends tags comma-joined (?tags=a,b).
+    if (trimmed.includes(",")) {
+      setError("Tags can't contain commas.");
+      return;
+    }
     if (tags.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
       setInput("");
       return;
