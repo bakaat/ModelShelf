@@ -145,6 +145,13 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 
 		ts := thumbs.New(boot.DataPath, eff.Values.ScanWorkers, log)
 		r := &runner.Runner{Store: st, Settings: set, Thumbs: ts, Log: log}
+		if n, err := r.RecoverStale(bgCtx); err != nil {
+			if bgCtx.Err() == nil {
+				log.Warn("recover interrupted scans failed", "err", err)
+			}
+		} else if n > 0 {
+			log.Info("marked interrupted scans failed", "count", n)
+		}
 		mu.Lock()
 		thumbSvc = ts
 		runr = r

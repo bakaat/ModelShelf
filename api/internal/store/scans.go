@@ -43,6 +43,17 @@ func (s *Store) FinishScan(ctx context.Context, id int64, st ScanStatus) error {
 	return nil
 }
 
+// FailRunningScans marks every running scan failed with reason. Call it
+// only while holding the scan lock, so no live scan is affected.
+func (s *Store) FailRunningScans(ctx context.Context, reason string) (int64, error) {
+	tag, err := s.Pool.Exec(ctx, `update scans set status = 'failed', finished_at = now(), error = $1
+		where status = 'running'`, reason)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // LatestScan returns the most recent scan, or nil when there is none.
 func (s *Store) LatestScan(ctx context.Context) (*ScanStatus, error) {
 	var st ScanStatus

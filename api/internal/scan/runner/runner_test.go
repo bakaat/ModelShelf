@@ -756,3 +756,44 @@ func TestRunningReflectsLock(t *testing.T) {
 		t.Fatalf("unlocked: running=%v err=%v", running, err)
 	}
 }
+
+func TestRecoverStaleFailsInterruptedScans(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.st.BeginScan(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Another session holds the lock: a live scan, so nothing is touched.
+	conn, err := f.st.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, `select pg_advisory_lock($1)`, f.r.LockKey); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.r.RecoverStale(ctx); err != nil || n != 0 {
+		t.Fatalf("locked: n=%d err=%v", n, err)
+	}
+	if st, err := f.st.LatestScan(ctx); err != nil || st.Status != "running" {
+		t.Fatalf("locked: scan=%+v err=%v", st, err)
+	}
+	if _, err := conn.Exec(ctx, `select pg_advisory_unlock($1)`, f.r.LockKey); err != nil {
+		t.Fatal(err)
+	}
+	conn.Release()
+
+	if n, err := f.r.RecoverStale(ctx); err != nil || n != 1 {
+		t.Fatalf("unlocked: n=%d err=%v", n, err)
+	}
+	st, err := f.st.LatestScan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Status != "failed" || st.Error != "interrupted" || st.FinishedAt == nil {
+		t.Fatalf("scan after recovery = %+v", st)
+	}
+	if running, err := f.r.Running(ctx); err != nil || running {
+		t.Fatalf("lock still held after recovery: running=%v err=%v", running, err)
+	}
+}

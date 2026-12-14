@@ -137,6 +137,27 @@ func (r *Runner) Running(ctx context.Context) (bool, error) {
 	return held, err
 }
 
+// RecoverStale marks scans left running by a crashed process as failed. It
+// takes the scan lock first, so a scan running in another replica is left
+// alone (and nothing is recovered: that replica owns the lock).
+func (r *Runner) RecoverStale(ctx context.Context) (int64, error) {
+	conn, err := r.Store.Pool.Acquire(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var ok bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, r.lockKey()).Scan(&ok); err != nil {
+		conn.Release()
+		return 0, err
+	}
+	if !ok {
+		conn.Release()
+		return 0, nil
+	}
+	defer r.unlock(conn)
+	return r.Store.FailRunningScans(ctx, "interrupted")
+}
+
 // begin takes the scan lock on a dedicated connection and inserts the scan
 // row. On success the caller owns conn and must pass it to execute.
 func (r *Runner) begin(ctx context.Context) (*pgxpool.Conn, int64, error) {
