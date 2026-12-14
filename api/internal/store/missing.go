@@ -34,7 +34,9 @@ type MissingItem struct {
 // is still present.
 func (s *Store) ListMissing(ctx context.Context) ([]MissingItem, error) {
 	var since []time.Time
-	models, err := querySummaries(ctx, s.Pool, `, m.missing_since`,
+	// A missing row should always have missing_since; fall back to
+	// updated_at so one bad row can't fail the whole list.
+	models, err := querySummaries(ctx, s.Pool, `, coalesce(m.missing_since, m.updated_at)`,
 		` where m.status = 'missing' order by m.missing_since desc nulls last, m.id desc`, nil,
 		func(int) []any {
 			since = append(since, time.Time{})

@@ -215,3 +215,17 @@ func TestListMissingWithSuggestion(t *testing.T) {
 		t.Errorf("dismiss unknown pair = %v, want ErrNotFound", err)
 	}
 }
+
+func TestListMissingToleratesNullMissingSince(t *testing.T) {
+	s := newStore(t)
+	lib := addLib(t, s, "/libraries/a")
+	id := addModel(t, s, lib, "odd")
+	exec(t, s, `update models set status = 'missing', missing_since = null where id = $1`, id)
+	items, err := s.ListMissing(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Model.ID != id || items[0].MissingSince.IsZero() {
+		t.Fatalf("items %+v", items)
+	}
+}
