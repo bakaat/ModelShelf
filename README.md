@@ -22,7 +22,7 @@ Works on Linux, Unraid Compose Manager, Synology Container Manager, and QNAP Con
    PUID=99
    PGID=100
    WEB_PORT=8080
-   # Only needed when pulling prebuilt images from GHCR:
+   # Only to pull images from a fork instead of ghcr.io/bakaat:
    # GHCR_OWNER=<your-lowercase-github-owner>
    ```
    To mount multiple folders, add more `:ro` entries under `/libraries/<name>` in [`deploy/docker-compose.yml`](deploy/docker-compose.yml).
@@ -31,7 +31,7 @@ Works on Linux, Unraid Compose Manager, Synology Container Manager, and QNAP Con
    docker compose -f deploy/docker-compose.yml up -d --build
    ```
    Local builds need BuildKit (the default builder since Docker 23); the legacy builder is not supported.
-   *(To pull prebuilt GHCR images instead of building locally, set `GHCR_OWNER` and run `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d`.)*
+   *(To pull prebuilt images from `ghcr.io/bakaat` instead of building locally, run `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d`.)*
 3. Open `http://<host>:8080` and walk through the **Setup Wizard** to choose which mounted folders to index as libraries.
 
 ---
@@ -47,7 +47,7 @@ Templates are in [`deploy/unraid/`](deploy/unraid/):
    docker network create modelshelf
    ```
 2. Start a `postgres:16-alpine` container on network `modelshelf` with `POSTGRES_DB=modelshelf`, `POSTGRES_USER=modelshelf`, and a strong `POSTGRES_PASSWORD`.
-3. Import [`deploy/unraid/modelshelf-api.xml`](deploy/unraid/modelshelf-api.xml) and [`deploy/unraid/modelshelf-web.xml`](deploy/unraid/modelshelf-web.xml) (replace `owner` in the repository URL with your GHCR owner).
+3. Import [`deploy/unraid/modelshelf-api.xml`](deploy/unraid/modelshelf-api.xml) and [`deploy/unraid/modelshelf-web.xml`](deploy/unraid/modelshelf-web.xml).
 4. Map `/data` (`rw`) to `/mnt/user/appdata/modelshelf/data` and one or more shares (`ro`) under `/libraries/<name>`.
 5. Open the WebUI (`http://<unraid-ip>:8080`) and complete the setup wizard.
 
@@ -61,8 +61,8 @@ Copy [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into a new Compose
 
 1. Create a user-defined bridge network named `modelshelf`.
 2. Start **`postgres:16-alpine`** on `modelshelf` with a persistent data volume and `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`.
-3. Start **`ghcr.io/<owner>/modelshelf-api:latest`** on `modelshelf` with `/data` (read-write) and read-only share mounts under `/libraries/<name>`, plus the bootstrap env vars below.
-4. Start **`ghcr.io/<owner>/modelshelf-web:latest`** on `modelshelf`, publishing port `8080` and setting `API_UPSTREAM=http://modelshelf-api:8080`.
+3. Start **`ghcr.io/bakaat/modelshelf-api:latest`** on `modelshelf` with `/data` (read-write) and read-only share mounts under `/libraries/<name>`, plus the bootstrap env vars below.
+4. Start **`ghcr.io/bakaat/modelshelf-web:latest`** on `modelshelf`, publishing port `8080` and setting `API_UPSTREAM=http://modelshelf-api:8080`.
 
 ### Environment variables
 

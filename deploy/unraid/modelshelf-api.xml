@@ -1,8 +1,11 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>modelshelf-api</Name>
-  <Repository>ghcr.io/owner/modelshelf-api:latest</Repository>
+  <Repository>ghcr.io/bakaat/modelshelf-api:latest</Repository>
   <Registry>https://ghcr.io</Registry>
+  <Project>https://github.com/bakaat/ModelShelf</Project>
+  <Support>https://github.com/bakaat/ModelShelf/issues</Support>
+  <TemplateURL>https://raw.githubusercontent.com/bakaat/ModelShelf/main/deploy/unraid/modelshelf-api.xml</TemplateURL>
   <Network>modelshelf</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>

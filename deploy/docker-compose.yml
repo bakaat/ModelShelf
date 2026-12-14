@@ -6,7 +6,7 @@
 #   3. Open http://<host>:8080 and complete the setup wizard.
 #
 # Using prebuilt GHCR images instead of building locally:
-#   - Set GHCR_OWNER=<lowercase-github-owner> and run:
+#   - Images default to ghcr.io/bakaat (override with GHCR_OWNER for a fork). Run:
 #     docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d
 #
 # Nginx Proxy Manager (NPM) mode (two proxy hosts, no /api proxy in web):
@@ -34,7 +34,7 @@ services:
       - modelshelf
 
   modelshelf-api:
-    image: ghcr.io/${GHCR_OWNER:-owner}/modelshelf-api:latest
+    image: ghcr.io/${GHCR_OWNER:-bakaat}/modelshelf-api:latest
     build:
       context: ../api
       dockerfile: Dockerfile
@@ -71,7 +71,7 @@ services:
       - modelshelf
 
   modelshelf-web:
-    image: ghcr.io/${GHCR_OWNER:-owner}/modelshelf-web:latest
+    image: ghcr.io/${GHCR_OWNER:-bakaat}/modelshelf-web:latest
     build:
       context: ../web
       dockerfile: Dockerfile
