@@ -1,7 +1,7 @@
 # Model Shelf — Docker Compose deployment (Unraid Compose Manager, Synology, QNAP, Linux).
 #
 # Quick start (build locally from this repo):
-#   1. Set DB_PASSWORD (and LIBRARIES_PATH if not /mnt/user/prints) in deploy/.env (or repo .env with --env-file).
+#   1. Set DB_PASSWORD and LIBRARIES_PATH (host folder with your models) in deploy/.env (or repo .env with --env-file).
 #   2. Run: docker compose -f deploy/docker-compose.yml up -d --build
 #   3. Open http://<host>:8080 and complete the setup wizard.
 #
@@ -56,10 +56,17 @@ services:
       UMASK: ${UMASK:-022}
       LISTEN_ADDR: ":8080"
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Optional. Empty means "not set": the value is editable in Settings.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SCAN_INTERVAL: ${SCAN_INTERVAL:-}
+      SCAN_ON_START: ${SCAN_ON_START:-}
+      SCAN_WORKERS: ${SCAN_WORKERS:-}
+      PREVIEW_MAX_MB: ${PREVIEW_MAX_MB:-}
+      MODEL_SUBDIR_NAMES: ${MODEL_SUBDIR_NAMES:-}
     volumes:
       - ./appdata/data:/data
       # Mount one or more 3D-model shares read-only under /libraries, then choose libraries in the UI:
-      - ${LIBRARIES_PATH:-/mnt/user/prints}:/libraries/prints:ro
+      - ${LIBRARIES_PATH:?set LIBRARIES_PATH in .env}:/libraries/prints:ro
     networks:
       - modelshelf
 
