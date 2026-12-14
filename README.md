@@ -1,6 +1,6 @@
 # Model Shelf
 
-Self-hosted catalogue and browser for 3D-printing model libraries (STL, OBJ, 3MF, archives, and render images) stored on a NAS or local disk.
+Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ models, zip archives, and render images) stored on a NAS or local disk.
 
 ## Key principles
 
@@ -13,7 +13,7 @@ Self-hosted catalogue and browser for 3D-printing model libraries (STL, OBJ, 3MF
 
 ## Quick start (Docker Compose)
 
-Works on Linux, Unraid Compose Manager, Synology Container Manager, and QNAP Container Station.
+Works on Linux, Unraid Compose Manager, Synology Container Manager, and QNAP Container Station. Images are published for `linux/amd64` and `linux/arm64`.
 
 1. Create a `.env` file next to `deploy/docker-compose.yml` (or pass `--env-file`):
    ```env
@@ -114,6 +114,7 @@ Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/
 - **Docker mode (default):** `modelshelf-web` serves the SPA and proxies `/api/` to `API_UPSTREAM` (`http://modelshelf-api:8080`) on the same origin with buffering disabled for large downloads. Leave `API_URL` and `CORS_ORIGINS` empty.
 - **NPM mode (separate hosts):** Put `modelshelf-web` and `modelshelf-api` behind two proxy hosts (for example `https://models.example.com` and `https://models-api.example.com`):
   1. On `modelshelf-web`, set `API_URL=https://models-api.example.com` and `API_UPSTREAM=` (empty).
+     NPM must reach `modelshelf-api`: either attach it to NPM's Docker network, or publish its port (for example `ports: ["8081:8080"]` in compose, or the **API Port** field in the Unraid template) and point the proxy host at `http://<host>:8081`. The api has no login in v1, so publish it only on a trusted LAN.
   2. Until setup completes (and `CORS_ORIGINS` is empty), the API allows any origin so the setup wizard can connect from the browser.
   3. On step 4 (**Access**) of the setup wizard, your current web origin (`https://models.example.com`) is pre-filled in **Allowed CORS origins**. Once saved, only listed origins can write to the API.
   4. If `API_URL` is not set and `/api/` is not proxied, the browser prompts once for the API server address and stores it in `localStorage`.
