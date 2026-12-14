@@ -139,8 +139,8 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 			if bgCtx.Err() != nil {
 				return
 			}
-			log.Warn("load initial settings failed, using defaults", "err", err)
-			eff = settings.Effective{Values: settings.Defaults()}
+			log.Warn("load initial settings failed, using defaults and env", "err", err)
+			eff = set.Fallback()
 		}
 
 		ts := thumbs.New(boot.DataPath, eff.Values.ScanWorkers, log)
@@ -184,7 +184,7 @@ func run(ctx context.Context, getenv func(string) string, stdout io.Writer) erro
 				if bgCtx.Err() == nil {
 					log.Warn("scheduler settings read failed", "err", err)
 				}
-				return settings.Defaults().ScanInterval
+				return set.Fallback().Values.ScanInterval
 			}
 			return cur.Values.ScanInterval
 		})

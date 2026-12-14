@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"modelshelf/api/internal/auth"
-	"modelshelf/api/internal/settings"
 	"modelshelf/api/internal/store"
 )
 
@@ -230,7 +229,7 @@ func (s *server) writeModelDetail(w http.ResponseWriter, r *http.Request, id int
 		s.internalError(w, r, err)
 		return
 	}
-	maxMB := settings.Defaults().PreviewMaxMB
+	maxMB := s.Settings.Fallback().Values.PreviewMaxMB
 	if eff, err := s.Settings.Get(ctx); err != nil {
 		s.Log.Warn("model detail: load settings", "err", err)
 	} else {

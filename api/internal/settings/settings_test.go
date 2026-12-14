@@ -251,3 +251,24 @@ func TestCanonOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestFallbackKeepsEnvValues(t *testing.T) {
+	env := map[string]string{"SCAN_INTERVAL": "0", "SCAN_ON_START": "false", "PREVIEW_MAX_MB": "42"}
+	s := NewStore(nil, func(k string) string { return env[k] })
+	eff := s.Fallback()
+	if eff.Values.ScanInterval != 0 || eff.Values.ScanOnStart || eff.Values.PreviewMaxMB != 42 {
+		t.Fatalf("fallback ignored env: %+v", eff.Values)
+	}
+	if d := Defaults(); eff.Values.ScanWorkers != d.ScanWorkers {
+		t.Fatalf("unset value not defaulted: %+v", eff.Values)
+	}
+	bad := NewStore(nil, func(k string) string {
+		if k == "SCAN_WORKERS" {
+			return "nope"
+		}
+		return ""
+	})
+	if got := bad.Fallback().Values; got.ScanWorkers != Defaults().ScanWorkers {
+		t.Fatalf("invalid env: %+v", got)
+	}
+}

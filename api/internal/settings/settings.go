@@ -270,6 +270,17 @@ func (s *Store) resolve(stored map[string]json.RawMessage) (Effective, error) {
 	return eff, nil
 }
 
+// Fallback returns defaults overlaid with environment values, for when the
+// database cannot be read: env-set values (e.g. SCAN_INTERVAL=0) still
+// hold. If an env value is invalid, it returns plain defaults.
+func (s *Store) Fallback() Effective {
+	eff, err := s.resolve(nil)
+	if err != nil {
+		return Effective{Values: Defaults(), Locked: map[string]bool{}}
+	}
+	return eff
+}
+
 // Get returns settings with precedence defaults < database < environment.
 func (s *Store) Get(ctx context.Context) (Effective, error) {
 	stored, err := load(ctx, s.pool)
