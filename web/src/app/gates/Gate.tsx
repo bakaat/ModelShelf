@@ -15,7 +15,9 @@ export function Gate({
   const { base } = useApi();
   const health = useHealth({ pollWhenDbDown: true });
 
-  if (base === null || health.isError) {
+  // A failed refetch keeps the last good data: don't tear down the page
+  // (open viewer, unsaved settings) for one blip.
+  if (base === null || (health.isError && !health.data)) {
     return (
       <ServerAddress
         onRetry={() => void health.refetch()}

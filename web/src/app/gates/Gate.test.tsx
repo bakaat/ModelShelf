@@ -196,4 +196,36 @@ describe("Gate", () => {
       expect(screen.getByText("Main App Content")).toBeInTheDocument();
     });
   });
+
+  it("keeps the page when a health refetch fails after a good response", async () => {
+    const ok = new Response(
+      JSON.stringify({
+        status: "ok",
+        db: true,
+        setup_completed: true,
+        preview_max_mb: 150,
+        version: "dev",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+    const fetchMock = vi.fn().mockResolvedValueOnce(ok).mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetchMock);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ApiClientProvider initialBase="">
+          <MemoryRouter>
+            <Gate>
+              <div>Main App Content</div>
+            </Gate>
+          </MemoryRouter>
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    expect(await screen.findByText("Main App Content")).toBeInTheDocument();
+    await qc.refetchQueries();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Main App Content")).toBeInTheDocument();
+    expect(screen.queryByText(/Enter server address/i)).not.toBeInTheDocument();
+  });
 });
