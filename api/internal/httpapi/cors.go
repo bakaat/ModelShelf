@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"modelshelf/api/internal/settings"
 )
 
 // originTTL bounds how long allowed origins are cached, so changes made by
@@ -50,7 +52,7 @@ func (s *server) allowedOrigins(ctx context.Context) []string {
 	}
 	c.origins = make([]string, 0, len(eff.Values.CORSOrigins))
 	for _, o := range eff.Values.CORSOrigins {
-		c.origins = append(c.origins, strings.ToLower(o))
+		c.origins = append(c.origins, settings.CanonOrigin(o))
 	}
 	c.loaded, c.expires = true, time.Now().Add(originTTL)
 	return c.origins
@@ -61,7 +63,7 @@ func (s *server) originAllowed(ctx context.Context, origin string) bool {
 	if len(list) == 0 {
 		return true
 	}
-	o := strings.ToLower(origin)
+	o := settings.CanonOrigin(origin)
 	for _, a := range list {
 		if a == o {
 			return true
@@ -115,7 +117,7 @@ func (s *server) writeOriginAllowed(r *http.Request, origin string) bool {
 	}
 	list := s.allowedOrigins(r.Context())
 	if len(list) > 0 {
-		return slices.Contains(list, strings.ToLower(origin))
+		return slices.Contains(list, settings.CanonOrigin(origin))
 	}
 	done, err := s.Settings.SetupCompleted(r.Context())
 	if err != nil {

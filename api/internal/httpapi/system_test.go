@@ -445,6 +445,18 @@ func TestCrossOriginWriteRefusalReadable(t *testing.T) {
 	}
 }
 
+// Saved origins with a default port match the browser's Origin, which
+// never carries one.
+func TestCrossOriginWriteDefaultPortOrigin(t *testing.T) {
+	e := newEnv(t, map[string]string{"CORS_ORIGINS": "https://models.lan:443,HTTP://Env.Lan:80"})
+	e.completeSetup(t)
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://models.lan"), http.StatusAccepted, "")
+	rec := e.do(t, "GET", "/api/health", nil, "Origin", "http://env.lan")
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://env.lan" {
+		t.Fatalf("ACAO %q", got)
+	}
+}
+
 func TestCrossOriginWriteEnvOrigins(t *testing.T) {
 	e := newEnv(t, map[string]string{"CORS_ORIGINS": "https://env.lan"})
 	e.completeSetup(t)

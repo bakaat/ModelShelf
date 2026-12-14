@@ -115,6 +115,22 @@ func normSubdirs(l []string) ([]string, error) {
 	return out, nil
 }
 
+// CanonOrigin lowercases an http(s) origin and drops its default port, so
+// "HTTPS://X:443" matches the browser's "https://x". Anything else is only
+// lowercased.
+func CanonOrigin(o string) string {
+	o = strings.ToLower(strings.TrimSpace(o))
+	u, err := url.Parse(o)
+	if err != nil || u.Host == "" {
+		return o
+	}
+	host := u.Host
+	if (u.Scheme == "http" && u.Port() == "80") || (u.Scheme == "https" && u.Port() == "443") {
+		host = strings.TrimSuffix(host, ":"+u.Port())
+	}
+	return u.Scheme + "://" + host
+}
+
 func normOrigins(l []string) ([]string, error) {
 	out := []string{}
 	for _, s := range l {
@@ -127,7 +143,7 @@ func normOrigins(l []string) ([]string, error) {
 			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			return nil, bad("%q is not an http(s) origin", s)
 		}
-		out = append(out, u.Scheme+"://"+u.Host)
+		out = append(out, CanonOrigin(u.Scheme+"://"+u.Host))
 	}
 	return out, nil
 }

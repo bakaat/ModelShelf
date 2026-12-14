@@ -235,3 +235,19 @@ func TestValidateDoesNotWrite(t *testing.T) {
 		t.Fatalf("want ErrLocked, got %v", err)
 	}
 }
+
+func TestCanonOrigin(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://x.lan:443":   "https://x.lan",
+		"HTTP://X.LAN:80":     "http://x.lan",
+		"http://x.lan:8080":   "http://x.lan:8080",
+		"https://x.lan:80":    "https://x.lan:80",
+		" https://[::1]:443 ": "https://[::1]",
+		"null":                "null",
+		"https://Models.Lan":  "https://models.lan",
+	} {
+		if got := CanonOrigin(in); got != want {
+			t.Errorf("CanonOrigin(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
