@@ -123,3 +123,9 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8081/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8081/api/health | grep -q '"db":false'
           docker rm -f api
+
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker logs web 2>&1 || true
+          docker logs api 2>&1 || true
