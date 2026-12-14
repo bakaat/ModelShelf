@@ -10,6 +10,7 @@ test-web:
 	@[ -d web ] || exit 0; cd web && npm test -- --run
 
 lint:
+	cd api && test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	cd api && go vet ./... && gosec -quiet ./... && govulncheck ./...
 	@[ -d web ] || exit 0; cd web && npm run typecheck && npm run lint
 
