@@ -230,9 +230,23 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := addFileToZip(ctx, zw, dir, f.RelPath); err != nil {
+		rel := cleanZipRel(f.RelPath)
+		if rel == "" {
+			s.Log.Warn("download zip: skipping unsafe path", "model_id", id, "file", f.RelPath)
+			continue
+		}
+		// The 200 is already sent, so a file that cannot be opened (gone,
+		// unsafe, unreadable) is skipped; only a failed write aborts the zip.
+		file, stat, err := dir.Open(rel)
+		if err != nil {
+			s.Log.Warn("download zip: skipping file", "model_id", id, "file", rel, "err", err)
+			continue
+		}
+		err = writeZipEntry(ctx, zw, rel, file, stat)
+		_ = file.Close()
+		if err != nil {
 			if ctx.Err() == nil {
-				s.Log.Warn("download zip write failed", "model_id", id, "file", f.RelPath, "err", err)
+				s.Log.Warn("download zip write failed", "model_id", id, "file", rel, "err", err)
 			}
 			return
 		}
@@ -274,23 +288,9 @@ func cleanZipRel(rel string) string {
 	return c
 }
 
-func addFileToZip(ctx context.Context, zw *zip.Writer, dir *fsafe.Dir, rel string) error {
-	cleanRel := cleanZipRel(rel)
-	if cleanRel == "" {
-		return nil
-	}
-	f, stat, err := dir.Open(cleanRel)
-	if isNotFoundOrOutside(err) {
-		// File disappeared or became unsafe after the last scan; skip it.
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
+func writeZipEntry(ctx context.Context, zw *zip.Writer, rel string, f io.Reader, stat fs.FileInfo) error {
 	hdr := &zip.FileHeader{
-		Name:     cleanRel,
+		Name:     rel,
 		Method:   zip.Store,
 		Modified: stat.ModTime(),
 	}

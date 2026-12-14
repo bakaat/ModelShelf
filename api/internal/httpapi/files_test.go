@@ -419,3 +419,37 @@ func TestFileSymlinkAndZipTamper(t *testing.T) {
 	}
 	wantStatus(t, e.do(t, "GET", fmt.Sprintf("/api/files/%d", fid), nil), http.StatusNotFound, "not_found")
 }
+
+func TestDownloadAllSkipsUnreadableFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	e := newEnv(t, nil)
+	e.writeFile(t, "prints/Dragon/dragon.stl", []byte("solid dragon"))
+	e.writeFile(t, "prints/Dragon/locked.stl", []byte("solid locked"))
+	e.writeFile(t, "prints/Dragon/wing.stl", []byte("solid wing"))
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	id := e.modelID(t, "Dragon")
+	locked := filepath.Join(e.base, "prints/Dragon/locked.stl")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o600) })
+
+	rec := e.do(t, "GET", fmt.Sprintf("/api/models/%d/download", id), nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	body := rec.Body.Bytes()
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatalf("zip is not valid: %v", err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	sort.Strings(names)
+	if want := []string{"dragon.stl", "wing.stl"}; fmt.Sprint(names) != fmt.Sprint(want) {
+		t.Fatalf("entries %q, want %q", names, want)
+	}
+}
