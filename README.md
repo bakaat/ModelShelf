@@ -46,7 +46,7 @@ Templates are in [`deploy/unraid/`](deploy/unraid/):
    ```bash
    docker network create modelshelf
    ```
-2. Start a `postgres:16-alpine` container on network `modelshelf` with `POSTGRES_DB=modelshelf`, `POSTGRES_USER=modelshelf`, and a strong `POSTGRES_PASSWORD`.
+2. Start a `postgres:19-alpine` container on network `modelshelf` with `POSTGRES_DB=modelshelf`, `POSTGRES_USER=modelshelf`, and a strong `POSTGRES_PASSWORD`. Map its data path to `/var/lib/postgresql` (not `/var/lib/postgresql/data`), for example `/mnt/cache/appdata/modelshelf/postgres`.
 3. Import [`deploy/unraid/modelshelf-api.xml`](deploy/unraid/modelshelf-api.xml) and [`deploy/unraid/modelshelf-web.xml`](deploy/unraid/modelshelf-web.xml).
 4. Map `/data` (`rw`) to `/mnt/user/appdata/modelshelf/data` and one or more shares (`ro`) under `/libraries/<name>`.
 5. Open the WebUI (`http://<unraid-ip>:8080`) and complete the setup wizard.
@@ -60,7 +60,7 @@ Copy [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into a new Compose
 ## Single-container NAS UIs (Synology, QNAP, Portainer)
 
 1. Create a user-defined bridge network named `modelshelf`.
-2. Start **`postgres:16-alpine`** on `modelshelf` with a persistent data volume and `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`.
+2. Start **`postgres:19-alpine`** on `modelshelf` with a persistent data volume at `/var/lib/postgresql` and `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`.
 3. Start **`ghcr.io/bakaat/modelshelf-api:latest`** on `modelshelf` with `/data` (read-write) and read-only share mounts under `/libraries/<name>`, plus the bootstrap env vars below.
 4. Start **`ghcr.io/bakaat/modelshelf-web:latest`** on `modelshelf`, publishing port `8080` and setting `API_UPSTREAM=http://modelshelf-api:8080`.
 
