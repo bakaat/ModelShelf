@@ -94,7 +94,12 @@ review:
 2. ...
 ```
 
-Directory is tracked in git. Session logs are shared history, not
+`docs/` (sessions, todo, profile, workflow, specs, plans,
+reviews) is **git-ignored and private**. It is still the source of
+truth for every Cairn/Strata process: read and write it as usual.
+Never delete or overwrite it to "clean up" untracked files, and never
+`git add -f` it. Skill steps that commit docs (e.g. `docs(session):`
+commits) are skipped here. Session logs are durable history, not
 ephemeral scratch — future sessions read them to ground context.
 
 ### Rolling punch list (`docs/todo.md`)

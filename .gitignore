@@ -7,3 +7,6 @@
 .env
 deploy/.env
 deploy/appdata/
+
+# Private project docs (sessions, todo, specs): local only, never delete
+/docs/
