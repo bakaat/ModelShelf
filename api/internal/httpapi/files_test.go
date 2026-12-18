@@ -534,6 +534,7 @@ func folderFixture(t *testing.T) (*testEnv, int64) {
 		"Dragon/dragon.stl", "Dragon/cover.png", "Dragon/parts/wing.stl",
 		"Dragon/parts/readme.txt", "Dragon/parts/inner/tail.stl",
 		"Dragon/parts/photo.jpg", "Dragon/Dräche #1 100%/x.stl",
+		"Dragon/renders/r.png", "Dragon/deep/a/b.stl",
 		"Other/other.stl", "Other/secret/s.stl",
 	} {
 		e.writeFile(t, "prints/"+rel, []byte(rel))
@@ -604,4 +605,19 @@ func TestDownloadFolderAllowlist(t *testing.T) {
 			t.Errorf("folder %q: body %q, want %q", v, rec.Body.String(), unknown.Body.String())
 		}
 	}
+}
+
+func TestDownloadFolderWithNothingToZipIs404(t *testing.T) {
+	e, id := folderFixture(t)
+	unknown := e.do(t, "GET", "/api/models/9999/download", nil)
+	// renders holds only an image, deep only a subfolder: both are folders of
+	// the model, but an empty zip is never sent.
+	for _, v := range []string{"renders", "deep"} {
+		rec := e.do(t, "GET", folderURL(id, v), nil)
+		wantStatus(t, rec, http.StatusNotFound, "not_found")
+		if rec.Body.String() != unknown.Body.String() {
+			t.Errorf("folder %q: body %q, want %q", v, rec.Body.String(), unknown.Body.String())
+		}
+	}
+	wantStatus(t, e.do(t, "GET", folderURL(id, "deep/a"), nil), http.StatusOK, "")
 }

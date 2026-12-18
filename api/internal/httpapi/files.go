@@ -230,7 +230,10 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 	}
 	// folder is matched against the model's own DB rows only; it is never
 	// resolved on disk. An unknown folder looks exactly like an unknown model.
-	if scoped && !modelFolders(d.Files)[folder] {
+	// An empty zip is never sent: a folder holding only images, videos or
+	// subfolders gets the same 404 as an unknown one.
+	entries := zipSelection(d.Files, folder, scoped)
+	if (scoped && !modelFolders(d.Files)[folder]) || len(entries) == 0 {
 		writeError(w, http.StatusNotFound, codeNotFound, "Model not found")
 		return
 	}
@@ -256,7 +259,7 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 
 	zw := zip.NewWriter(w)
 	ctx := r.Context()
-	for _, entry := range zipSelection(d.Files, folder, scoped) {
+	for _, entry := range entries {
 		if ctx.Err() != nil {
 			return
 		}
