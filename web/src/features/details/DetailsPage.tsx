@@ -126,7 +126,7 @@ function DetailsBody({
         ) : (
           <Gallery
             modelId={model.id}
-            media={orderMedia(model.files)}
+            media={orderMedia(model.files, model.cover_file_id)}
             coverFileId={model.cover_file_id}
           />
         )}

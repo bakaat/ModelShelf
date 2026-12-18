@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
 import type { FileInfo } from "../../api/types";
 import { Gallery } from "./Gallery";
@@ -10,7 +10,7 @@ import { orderMedia } from "./media";
 const f = (id: number, rel_path: string, kind: FileInfo["kind"]) =>
   ({ id, rel_path, kind, size: 1, mtime: "", previewable: false }) as FileInfo;
 
-const media = orderMedia([f(20, "a.png", "image"), f(21, "cover.png", "image"), f(10, "clip.mp4", "video")]);
+const media = orderMedia([f(20, "a.png", "image"), f(21, "cover.png", "image"), f(10, "clip.mp4", "video")], 21);
 
 function renderGallery(items: FileInfo[], coverFileId: number | null) {
   return render(
@@ -23,11 +23,11 @@ function renderGallery(items: FileInfo[], coverFileId: number | null) {
 }
 
 describe("Gallery", () => {
-  it("orders the strip videos first", () => {
+  it("orders the strip videos, cover, then other images", () => {
     renderGallery(media, 21);
     const strip = screen.getByRole("group", { name: "Model media" });
     const names = Array.from(strip.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"));
-    expect(names).toEqual(["Video clip.mp4", "Image a.png", "Image cover.png"]);
+    expect(names).toEqual(["Video clip.mp4", "Image cover.png", "Image a.png"]);
   });
 
   it("opens on the cover image", () => {
@@ -64,5 +64,36 @@ describe("Gallery", () => {
     const { container } = renderGallery([f(10, "clip.mp4", "video")], null);
     expect(container.querySelector("video")).not.toBeNull();
     expect(screen.queryByRole("group", { name: "Model media" })).toBeNull();
+  });
+
+  describe("cover button", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("sets the shown image as cover", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const user = userEvent.setup();
+      renderGallery(media, 21);
+      expect(screen.getByRole("img", { name: "Model cover" })).toHaveAttribute("title", "Model cover");
+      expect(screen.queryByRole("button", { name: "Set image as model cover" })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Image a.png" }));
+      const btn = screen.getByRole("button", { name: "Set image as model cover" });
+      expect(btn).toHaveAttribute("title", "Set image as model cover");
+      await user.click(btn);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://api.lan/api/models/1/cover");
+      expect(init.method).toBe("PUT");
+      expect(JSON.parse(init.body as string)).toEqual({ file_id: 20 });
+    });
+
+    it("has no cover button on a video", async () => {
+      const user = userEvent.setup();
+      renderGallery(media, 21);
+      await user.click(screen.getByRole("button", { name: "Video clip.mp4" }));
+      expect(screen.queryByRole("button", { name: "Set image as model cover" })).toBeNull();
+      expect(screen.queryByRole("img", { name: "Model cover" })).toBeNull();
+    });
   });
 });

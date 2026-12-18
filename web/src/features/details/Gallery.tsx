@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApiClient } from "../../api/context";
+import { useSetCover } from "../../api/hooks";
 import type { FileInfo } from "../../api/types";
 import { CubePlaceholder } from "../list/ModelGrid";
 
@@ -7,6 +8,20 @@ function PlayGlyph() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <path d="M8 5v14l11-7z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function StarGlyph({ filled }: { filled: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path
+        d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"
+        fill={filled ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -26,6 +41,7 @@ export function Gallery({
   coverFileId: number | null;
 }) {
   const client = useApiClient();
+  const setCover = useSetCover(modelId);
   const initial =
     media.find((m) => m.id === coverFileId) ?? media.find((m) => m.kind === "image") ?? media[0] ?? null;
   const [selectedId, setSelectedId] = useState<number | null>(initial?.id ?? null);
@@ -85,6 +101,23 @@ export function Gallery({
       <div className="stage">
         {stage}
         <span className={`stage-tag${isVideo ? " top" : ""}`}>{active.rel_path}</span>
+        {!isVideo &&
+          (active.id === coverFileId ? (
+            <span className="stage-cover on" role="img" aria-label="Model cover" title="Model cover">
+              <StarGlyph filled />
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="stage-cover"
+              aria-label="Set image as model cover"
+              title="Set image as model cover"
+              disabled={setCover.isPending}
+              onClick={() => setCover.mutate(active.id)}
+            >
+              <StarGlyph filled={false} />
+            </button>
+          ))}
       </div>
       {media.length > 1 && (
         <div className="strip" role="group" aria-label="Model media">
