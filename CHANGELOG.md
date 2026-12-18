@@ -4,7 +4,7 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] — Unreleased
+## [0.2.0] — 2026-12-18
 
 ### Added
 
@@ -22,7 +22,10 @@ All notable changes to Model Shelf are listed here. The format follows
   the files in view (`GET /api/models/{id}/download?folder=`). The value must
   be `.` (the root) or a clean subfolder path of that model, matched against
   its indexed files and never resolved on disk. Anything else gets 400 or
-  404.
+  404, and so does a folder with no model files: an empty zip is never sent.
+  The button explains when a folder can't be zipped (no model files, or a
+  path containing `\`). Folder rows, **Up** and the current folder are
+  labelled for screen readers.
 - GitHub Releases from tags. Pushing `vX.Y.Z` checks the tag against
   `web/package.json` and a dated CHANGELOG entry, publishes the images, and
   creates the release with the CHANGELOG entry as its notes. See
@@ -36,8 +39,10 @@ All notable changes to Model Shelf are listed here. The format follows
 ### Changed
 
 - The Files section leaves out images and videos, which are shown in the
-  preview box. `Files (N)` counts the listed files only. The size line and
-  **Download all (.zip)** still cover every file.
+  preview box. `Files (N)` counts the files in the current folder; the size
+  line still covers every file. **Download all (.zip)** is now **Download
+  all files**: it zips every model file, subfolders included, and never
+  images or videos.
 - Database migration `0002` widens the file-kind check to include `video`
   and re-classifies existing video files. A v0.1 database picks them up on
   upgrade, without a rescan.
@@ -76,7 +81,6 @@ All notable changes to Model Shelf are listed here. The format follows
 
 - **Download all (.zip)** is now **Download all files**. Zips no longer
   contain images or videos, only model files (everything else).
-
 - Postgres data directories don't carry across major versions. Compose
   starts 0.2 on a new, empty `postgres` volume; your v0.1 data stays in
   `pgdata`. To carry it over, copy it before the api first starts.
@@ -155,5 +159,5 @@ libraries on a NAS or local disk.
   so the UI can explain them.
 - `DB_PASSWORD` is redacted from connection errors.
 
-[0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...HEAD
+[0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bakaat/ModelShelf/releases/tag/v0.1.0
