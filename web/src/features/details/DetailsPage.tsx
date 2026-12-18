@@ -16,6 +16,7 @@ import type { ModelViewerProps } from "../viewer/ModelViewer";
 import { meshKindFor, type MeshKind } from "../viewer/meshKind";
 import { FileList } from "./FileList";
 import { Gallery } from "./Gallery";
+import { orderMedia } from "./media";
 import { PrintedSection } from "./PrintedSection";
 import { RenameField } from "./RenameField";
 import { TagEditor } from "./TagEditor";
@@ -111,7 +112,7 @@ function DetailsBody({
         ) : (
           <Gallery
             modelId={model.id}
-            images={model.files.filter((f) => f.kind === "image")}
+            media={orderMedia(model.files)}
             coverFileId={model.cover_file_id}
           />
         )}

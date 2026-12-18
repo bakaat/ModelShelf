@@ -3,27 +3,36 @@ import { useApiClient } from "../../api/context";
 import type { FileInfo } from "../../api/types";
 import { CubePlaceholder } from "../list/ModelGrid";
 
+function PlayGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M8 5v14l11-7z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function baseName(rel: string): string {
+  return rel.slice(rel.lastIndexOf("/") + 1);
+}
+
+/** Preview box: `media` is already ordered (see orderMedia). */
 export function Gallery({
   modelId,
-  images,
+  media,
   coverFileId,
 }: {
   modelId: number;
-  images: FileInfo[];
+  media: FileInfo[];
   coverFileId: number | null;
 }) {
   const client = useApiClient();
-  const initialId =
-    images.find((i) => i.id === coverFileId)?.id ?? images[0]?.id ?? null;
-  const [selectedId, setSelectedId] = useState<number | null>(initialId);
+  const initial =
+    media.find((m) => m.id === coverFileId) ?? media.find((m) => m.kind === "image") ?? media[0] ?? null;
+  const [selectedId, setSelectedId] = useState<number | null>(initial?.id ?? null);
   const [failedMainUrl, setFailedMainUrl] = useState<string | null>(null);
   const [failedThumbs, setFailedThumbs] = useState<Record<number, boolean>>({});
 
-  const active =
-    images.find((i) => i.id === selectedId) ??
-    images.find((i) => i.id === coverFileId) ??
-    images[0] ??
-    null;
+  const active = media.find((m) => m.id === selectedId) ?? initial;
 
   if (!active) {
     return (
@@ -34,42 +43,75 @@ export function Gallery({
   }
 
   const mainUrl = client.url(`/api/files/${active.id}`, { inline: 1 });
+  const isVideo = active.kind === "video";
+
+  let stage;
+  if (failedMainUrl === mainUrl && isVideo) {
+    stage = (
+      <div className="stack stage-msg" style={{ gap: 8 }}>
+        <span>This video can&apos;t be played in your browser.</span>
+        <a href={client.url(`/api/files/${active.id}`)} download className="btn-link">
+          Download
+        </a>
+      </div>
+    );
+  } else if (failedMainUrl === mainUrl) {
+    stage = <CubePlaceholder seed={modelId} />;
+  } else if (isVideo) {
+    stage = (
+      <video
+        key={active.id}
+        controls
+        playsInline
+        preload="metadata"
+        src={mainUrl}
+        onError={() => setFailedMainUrl(mainUrl)}
+      />
+    );
+  } else {
+    stage = (
+      <img
+        src={mainUrl}
+        alt={active.rel_path}
+        style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+        onError={() => setFailedMainUrl(mainUrl)}
+      />
+    );
+  }
 
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="stage">
-        {failedMainUrl === mainUrl ? (
-          <CubePlaceholder seed={modelId} />
-        ) : (
-          <img
-            src={mainUrl}
-            alt={active.rel_path}
-            style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
-            onError={() => setFailedMainUrl(mainUrl)}
-          />
-        )}
-        <span className="stage-tag">{active.rel_path}</span>
+        {stage}
+        <span className={`stage-tag${isVideo ? " top" : ""}`}>{active.rel_path}</span>
       </div>
-      {images.length > 1 && (
-        <div className="strip" role="group" aria-label="Model images">
-          {images.map((img) => {
-            const on = img.id === active.id;
+      {media.length > 1 && (
+        <div className="strip" role="group" aria-label="Model media">
+          {media.map((m) => {
+            const on = m.id === active.id;
+            const video = m.kind === "video";
             return (
               <button
-                key={img.id}
+                key={m.id}
                 type="button"
-                className={`strip-item${on ? " on" : ""}`}
+                className={`strip-item${video ? " video" : ""}${on ? " on" : ""}`}
                 aria-pressed={on}
-                onClick={() => setSelectedId(img.id)}
+                aria-label={`${video ? "Video" : "Image"} ${m.rel_path}`}
+                onClick={() => setSelectedId(m.id)}
               >
-                {failedThumbs[img.id] ? (
-                  <CubePlaceholder seed={img.id} />
+                {video ? (
+                  <>
+                    <PlayGlyph />
+                    <span className="strip-name">{baseName(m.rel_path)}</span>
+                  </>
+                ) : failedThumbs[m.id] ? (
+                  <CubePlaceholder seed={m.id} />
                 ) : (
                   <img
-                    src={client.url(`/api/files/${img.id}/thumb`)}
-                    alt={img.rel_path}
+                    src={client.url(`/api/files/${m.id}/thumb`)}
+                    alt=""
                     loading="lazy"
-                    onError={() => setFailedThumbs((prev) => ({ ...prev, [img.id]: true }))}
+                    onError={() => setFailedThumbs((prev) => ({ ...prev, [m.id]: true }))}
                   />
                 )}
               </button>
