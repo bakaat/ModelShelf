@@ -52,6 +52,7 @@ type detailJSON struct {
 	summaryJSON
 	Path        string     `json:"path"`
 	DisplayName *string    `json:"display_name"`
+	CoverFileID *int64     `json:"cover_file_id"`
 	Files       []fileJSON `json:"files"`
 }
 
@@ -448,4 +449,37 @@ func TestCatalogueNeedsDB(t *testing.T) {
 			t.Errorf("%s %s: %d", c.method, c.path, rec.Code)
 		}
 	}
+}
+
+func TestPutCover(t *testing.T) {
+	e := newEnv(t, nil)
+	for _, rel := range []string{"Dragon/a.png", "Dragon/cover.png", "Dragon/clip.mp4", "Dragon/d.stl", "Other/o.png", "Other/o.stl"} {
+		e.writeFile(t, "prints/"+rel, []byte(rel))
+	}
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	id := e.modelID(t, "Dragon")
+	a := e.fileID(t, "Dragon", "a.png")
+	url := fmt.Sprintf("/api/models/%d/cover", id)
+
+	wantStatus(t, e.do(t, "PUT", url, map[string]any{"file_id": a}), http.StatusNoContent, "")
+	if got := e.detail(t, id).CoverFileID; got == nil || *got != a {
+		t.Fatalf("cover_file_id = %v, want %d", got, a)
+	}
+	e.scan(t)
+	if got := e.detail(t, id).CoverFileID; got == nil || *got != a {
+		t.Fatalf("after rescan cover_file_id = %v, want %d", got, a)
+	}
+
+	for name, body := range map[string]any{
+		"video":       map[string]any{"file_id": e.fileID(t, "Dragon", "clip.mp4")},
+		"stl":         map[string]any{"file_id": e.fileID(t, "Dragon", "d.stl")},
+		"other model": map[string]any{"file_id": e.fileID(t, "Other", "o.png")},
+		"missing id":  map[string]any{},
+		"not object":  "a.png",
+	} {
+		wantStatus(t, e.do(t, "PUT", url, body), http.StatusBadRequest, "bad_request")
+		_ = name
+	}
+	wantStatus(t, e.do(t, "PUT", "/api/models/9999/cover", map[string]any{"file_id": a}), http.StatusNotFound, "not_found")
 }

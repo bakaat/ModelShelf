@@ -165,3 +165,86 @@ func TestMigration0002VideoKind(t *testing.T) {
 		t.Fatalf("after down: %v", got)
 	}
 }
+
+func TestMigration0003CoverPinned(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	hasColumn := func() bool {
+		var ok bool
+		if err := pool.QueryRow(ctx, `select exists (select 1 from information_schema.columns
+			where table_schema = current_schema() and table_name = 'models' and column_name = 'cover_pinned')`).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !hasColumn() {
+		t.Fatal("cover_pinned missing after up")
+	}
+	if err := db.MigrateDownTo(ctx, pool, 2); err != nil {
+		t.Fatal(err)
+	}
+	if hasColumn() {
+		t.Fatal("cover_pinned still there after down")
+	}
+}
+
+func TestMigration0004Avif(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	if err := db.MigrateDownTo(ctx, pool, 3); err != nil {
+		t.Fatal(err)
+	}
+	var onlyAvif, mixed int64
+	if err := pool.QueryRow(ctx, `with r as (insert into library_roots (path) values ('/lib') returning id)
+		insert into models (root_id, rel_path, dir_name) select id, 'A', 'A' from r returning id`).Scan(&onlyAvif); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `insert into models (root_id, rel_path, dir_name)
+		select root_id, 'B', 'B' from models where id = $1 returning id`, onlyAvif).Scan(&mixed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `insert into files (model_id, rel_path, kind, size, mtime) values
+		($1, 'z.avif', 'other', 1, now()), ($1, 'Main.AVIF', 'other', 1, now()), ($1, 'a.stl', 'model', 1, now()),
+		($2, 'p.png', 'image', 1, now()), ($2, 'q.avif', 'other', 1, now())`, onlyAvif, mixed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `update models set cover_file_id = (select id from files where rel_path = 'p.png') where id = $1`, mixed); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	got := fileKinds(t, pool)
+	if got["z.avif"] != "image" || got["Main.AVIF"] != "image" || got["q.avif"] != "image" || got["a.stl"] != "model" {
+		t.Fatalf("after up: %v", got)
+	}
+	cover := func(model int64) string {
+		var rel *string
+		if err := pool.QueryRow(ctx, `select f.rel_path from models m left join files f on f.id = m.cover_file_id where m.id = $1`, model).Scan(&rel); err != nil {
+			t.Fatal(err)
+		}
+		if rel == nil {
+			return ""
+		}
+		return *rel
+	}
+	// A model whose only images were AVIF gets the automatic cover ("main" wins); an existing cover stays.
+	if c := cover(onlyAvif); c != "Main.AVIF" {
+		t.Fatalf("only-avif cover = %q", c)
+	}
+	if c := cover(mixed); c != "p.png" {
+		t.Fatalf("mixed cover = %q", c)
+	}
+
+	if err := db.MigrateDownTo(ctx, pool, 3); err != nil {
+		t.Fatal(err)
+	}
+	got = fileKinds(t, pool)
+	if got["z.avif"] != "other" || got["q.avif"] != "other" || got["p.png"] != "image" {
+		t.Fatalf("after down: %v", got)
+	}
+	if c := cover(onlyAvif); c != "" {
+		t.Fatalf("after down only-avif cover = %q", c)
+	}
+}

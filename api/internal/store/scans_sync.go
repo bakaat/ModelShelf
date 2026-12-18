@@ -267,8 +267,12 @@ func writeFiles(ctx context.Context, tx pgx.Tx, modelID int64, files []detect.Fi
 		modelID, rels, kinds, sizes, mtimes); err != nil {
 		return err
 	}
+	// A cover the user pinned stays while its file row exists; a deleted file
+	// already nulled cover_file_id (FK), so the automatic choice returns.
 	_, err := tx.Exec(ctx, `update models set total_size = $2,
-		cover_file_id = (select id from files where model_id = $1 and rel_path = $3)
+		cover_pinned = cover_pinned and cover_file_id is not null,
+		cover_file_id = case when cover_pinned and cover_file_id is not null then cover_file_id
+			else (select id from files where model_id = $1 and rel_path = $3) end
 		where id = $1`, modelID, total, coverOf(files))
 	return err
 }
@@ -304,6 +308,7 @@ func (s *Store) ImagesForThumbs(ctx context.Context, rootID int64) ([]ImageFile,
 	rows, err := s.Pool.Query(ctx, `select f.id, r.path, m.rel_path, f.rel_path, f.size, f.mtime, coalesce(f.thumb_key, '')
 		from files f join models m on m.id = f.model_id join library_roots r on r.id = m.root_id
 		where m.root_id = $1 and m.status = 'present' and f.kind = 'image'
+			and lower(f.rel_path) not like '%.avif' -- Go cannot decode AVIF
 		order by f.id`, rootID)
 	if err != nil {
 		return nil, err

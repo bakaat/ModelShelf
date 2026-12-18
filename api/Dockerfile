@@ -17,6 +17,8 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # Entrypoint starts as root solely to chown $DATA_PATH to $PUID:$PGID (Unraid
 # convention) and immediately drops privileges via su-exec before starting the API.
 FROM alpine:3.25
+LABEL org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/bakaat/ModelShelf"
 RUN apk add --no-cache ca-certificates su-exec tini
 
 COPY --from=build /out/modelshelf /usr/local/bin/modelshelf

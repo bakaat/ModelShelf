@@ -1,3 +1,4 @@
+import { Brand } from "../../ui/Brand";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../api/context";
@@ -71,18 +72,7 @@ export function SettingsPage() {
         }}
       >
         <div className="row" style={{ gap: 14 }}>
-          <Link
-            to="/"
-            style={{
-              textDecoration: "none",
-              color: "inherit",
-              fontWeight: 700,
-              fontFamily: "var(--f-display)",
-              fontSize: 17,
-            }}
-          >
-            Model Shelf
-          </Link>
+          <Brand />
           <span className="muted">/ Settings</span>
         </div>
         <div className="row">

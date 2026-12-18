@@ -1,3 +1,4 @@
+import { Brand } from "../../ui/Brand";
 import {
   Component,
   Suspense,
@@ -126,7 +127,7 @@ function DetailsBody({
         ) : (
           <Gallery
             modelId={model.id}
-            media={orderMedia(model.files)}
+            media={orderMedia(model.files, model.cover_file_id)}
             coverFileId={model.cover_file_id}
           />
         )}
@@ -193,9 +194,7 @@ export function DetailsPage({
       <div className="app-frame">
         <header className="topbar" style={{ justifyContent: "space-between" }}>
           <div className="row" style={{ gap: 12 }}>
-            <Link to="/" className="brand">
-              Model Shelf
-            </Link>
+            <Brand />
             <Link to="/" style={{ fontSize: 13 }}>
               ← Back to catalogue
             </Link>

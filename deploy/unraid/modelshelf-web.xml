@@ -6,6 +6,7 @@
   <Project>https://github.com/bakaat/ModelShelf</Project>
   <Support>https://github.com/bakaat/ModelShelf/issues</Support>
   <TemplateURL>https://raw.githubusercontent.com/bakaat/ModelShelf/main/deploy/unraid/modelshelf-web.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/bakaat/ModelShelf/main/assets/app-icons/app-icon-rounded-512x512.png</Icon>
   <Network>modelshelf</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>

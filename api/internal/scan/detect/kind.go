@@ -23,7 +23,7 @@ func KindOf(name string) Kind {
 		return KindModel
 	case ".zip":
 		return KindArchive
-	case ".jpg", ".jpeg", ".png", ".webp", ".gif":
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif":
 		return KindImage
 	case ".mp4", ".m4v", ".webm", ".mov":
 		return KindVideo

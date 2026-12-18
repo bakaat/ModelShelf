@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApiClient } from "../../api/context";
+import { useSetCover } from "../../api/hooks";
 import type { FileInfo } from "../../api/types";
 import { CubePlaceholder } from "../list/ModelGrid";
 
@@ -7,6 +8,45 @@ function PlayGlyph() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <path d="M8 5v14l11-7z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Picture frame; on the cover it is filled and carries a check mark. */
+function CoverGlyph({ isCover }: { isCover: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <rect
+        x="3.5"
+        y="4.5"
+        width="17"
+        height="15"
+        rx="2"
+        fill={isCover ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      {isCover ? (
+        <path
+          d="M8 12.2l2.6 2.6L16 9.4"
+          fill="none"
+          stroke="var(--surface)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <>
+          <circle cx="9" cy="9.5" r="1.6" fill="currentColor" />
+          <path
+            d="M4 17.5l5-5 3.5 3.5 2.5-2.5 5 4.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
     </svg>
   );
 }
@@ -26,6 +66,7 @@ export function Gallery({
   coverFileId: number | null;
 }) {
   const client = useApiClient();
+  const setCover = useSetCover(modelId);
   const initial =
     media.find((m) => m.id === coverFileId) ?? media.find((m) => m.kind === "image") ?? media[0] ?? null;
   const [selectedId, setSelectedId] = useState<number | null>(initial?.id ?? null);
@@ -85,7 +126,29 @@ export function Gallery({
       <div className="stage">
         {stage}
         <span className={`stage-tag${isVideo ? " top" : ""}`}>{active.rel_path}</span>
+        {!isVideo &&
+          (active.id === coverFileId ? (
+            <span className="stage-cover on" role="img" aria-label="Model cover" title="Model cover">
+              <CoverGlyph isCover />
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="stage-cover"
+              aria-label="Set image as model cover"
+              title="Set image as model cover"
+              disabled={setCover.isPending}
+              onClick={() => setCover.mutate(active.id)}
+            >
+              <CoverGlyph isCover={false} />
+            </button>
+          ))}
       </div>
+      {setCover.isError && (
+        <div className="alert-error" role="alert">
+          Couldn&apos;t set the cover: {setCover.error.message}
+        </div>
+      )}
       {media.length > 1 && (
         <div className="strip" role="group" aria-label="Model media">
           {media.map((m) => {

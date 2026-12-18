@@ -43,6 +43,8 @@ func fileContentType(rel string) string {
 		return "image/webp"
 	case ".gif":
 		return "image/gif"
+	case ".avif":
+		return "image/avif"
 	case ".bmp":
 		return "image/bmp"
 	case ".mp4", ".m4v":
@@ -121,6 +123,11 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	s.serveFile(w, r, fi, root, modelRel, r.URL.Query().Get("inline") == "1")
+}
+
+// serveFile streams one file of a model (Range supported).
+func (s *server) serveFile(w http.ResponseWriter, r *http.Request, fi store.FileInfo, root, modelRel string, inline bool) {
 	// Pin the model dir through an os.Root below the library root, then open
 	// fi.RelPath inside it so a tampered rel_path or symlink swap cannot escape.
 	dir, err := fsafe.OpenDir(root, modelRel)
@@ -146,7 +153,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 
 	setFileSafetyHeaders(w)
 	w.Header().Set("Content-Type", fileContentType(fi.RelPath))
-	w.Header().Set("Content-Disposition", contentDisposition(fi.Kind, path.Base(fi.RelPath), r.URL.Query().Get("inline") == "1"))
+	w.Header().Set("Content-Disposition", contentDisposition(fi.Kind, path.Base(fi.RelPath), inline))
 	http.ServeContent(w, r, "", stat.ModTime(), f)
 }
 
@@ -163,6 +170,15 @@ func (s *server) getThumb(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.internalError(w, r, err)
 		return
+	}
+	if err == nil && key == "" {
+		// Go cannot decode AVIF, so it never gets a thumbnail: serve the
+		// original, which browsers display themselves.
+		fi, root, modelRel, ferr := s.Store.GetFile(r.Context(), id)
+		if ferr == nil && fi.Kind == "image" && isAvif(fi.RelPath) {
+			s.serveFile(w, r, fi, root, modelRel, true)
+			return
+		}
 	}
 	if err != nil || key == "" {
 		writeError(w, http.StatusNotFound, codeNotFound, "Thumbnail not found")
@@ -187,6 +203,10 @@ func (s *server) getThumb(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	http.ServeContent(w, r, "", stat.ModTime(), f)
+}
+
+func isAvif(rel string) bool {
+	return strings.EqualFold(path.Ext(rel), ".avif")
 }
 
 type ctxReader struct {

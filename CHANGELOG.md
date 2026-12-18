@@ -4,6 +4,41 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — Unreleased
+
+### Added
+
+- **Choose the cover.** A picture-frame button on the image shown in the
+  preview box sets it as the model's cover (`PUT /api/models/{id}/cover`);
+  the current cover shows a filled frame with a check mark. Rescans keep
+  your choice while the image exists, and migrating a renamed folder carries
+  it over. The preview box now lists videos, then the cover, then the other
+  images.
+- **AVIF images.** `.avif` files count as model images (served as
+  `image/avif`). Go can't decode AVIF, so they get no server thumbnail: the
+  thumbnail URL serves the original, and the browser displays it.
+- **Logo and icons.** The app has a favicon, home-screen icons and a web
+  manifest. The header shows the mark and a two-colour name; a footer under
+  every page shows them with the version and build date. The README shows the logo, and
+  the Unraid templates show the icon. Sources are in `assets/`.
+- Model Shelf is licensed under the [MIT License](LICENSE). `web/package.json`
+  and both images (`org.opencontainers.image.licenses`) say so, and the images
+  link back to the repository (`org.opencontainers.image.source`).
+
+### Changed
+
+- Every page's top bar has the same height. The sort menu's arrow sits next
+  to its text. The sidebar's Printed and Status filters span the sidebar and
+  stay on one line.
+
+### Upgrading from 0.2
+
+- Database migration `0003` adds `models.cover_pinned`. Covers chosen
+  automatically stay as they are until you pick one.
+- Migration `0004` re-classifies existing `.avif` files as images, without a
+  rescan, and gives models that had no cover the automatic choice. AVIF
+  files then leave the Files list and zips, like other images.
+
 ## [0.2.0] — 2026-12-18
 
 ### Added
@@ -160,5 +195,6 @@ libraries on a NAS or local disk.
   so the UI can explain them.
 - `DB_PASSWORD` is redacted from connection errors.
 
+[0.3.0]: https://github.com/bakaat/ModelShelf/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bakaat/ModelShelf/releases/tag/v0.1.0

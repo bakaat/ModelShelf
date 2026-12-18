@@ -283,6 +283,18 @@ export function useMarkPrinted(id: number) {
   });
 }
 
+export function useSetCover(id: number) {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: number) => client.send<void>("PUT", `/api/models/${id}/cover`, { file_id: fileId }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.model(id) });
+      void qc.invalidateQueries({ queryKey: ["models"] });
+    },
+  });
+}
+
 export function useUnmarkPrinted(id: number) {
   const client = useApiClient();
   const qc = useQueryClient();

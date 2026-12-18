@@ -4,9 +4,13 @@
   --sunk: #e8ecee;
   --fg: #1b2328;
   --muted: #5d6b73;
+  /* --muted chevron for select.input (data URIs can't use CSS variables). */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235d6b73' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --line: #d5dde1;
   --accent: #0f7c86;
   --accent-soft: #d7eef0;
+  /* "Shelf" in the logo; darker than the artwork's #149CC0 for 4.5:1 text contrast. */
+  --brand: #0b7590;
   --ok: #2f7d3b;
   --ok-soft: #dcefdf;
   --warn: #a35a00;
@@ -25,9 +29,11 @@
     --sunk: #232c30;
     --fg: #e4eaec;
     --muted: #94a3aa;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --line: #2e393e;
     --accent: #4fc3cc;
     --accent-soft: #16383b;
+  --brand: #72dcf3;
     --ok: #7fcf8a;
     --ok-soft: #1d3322;
     --warn: #f0b35c;
@@ -44,9 +50,11 @@
   --sunk: #232c30;
   --fg: #e4eaec;
   --muted: #94a3aa;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --line: #2e393e;
   --accent: #4fc3cc;
   --accent-soft: #16383b;
+  --brand: #72dcf3;
   --ok: #7fcf8a;
   --ok-soft: #1d3322;
   --warn: #f0b35c;
@@ -137,6 +145,15 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Own chevron, placed close to the text (the native one sits far right). */
+select.input {
+  appearance: none;
+  padding-right: 26px;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
 }
 
 .input {
@@ -267,16 +284,44 @@ textarea:focus-visible {
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+  /* Same height on every page: padding + the list page's 36px search field + border. */
+  min-height: 57px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
 }
 
 .brand {
-  font: 700 17px var(--f-display);
+  font: 700 18px var(--f-display);
   letter-spacing: -0.01em;
   color: inherit;
   text-decoration: none;
   margin-right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-accent {
+  color: var(--brand);
+}
+
+.brand-small {
+  font-size: 13px;
+  gap: 6px;
+  margin-right: 0;
+}
+
+.app-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 4px 16px 24px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .search {
@@ -422,7 +467,13 @@ textarea:focus-visible {
   border-radius: 0;
   padding: 4px 10px;
   font-size: 12px;
+  white-space: nowrap;
   background: var(--surface);
+}
+
+/* Filter toggles use the full rail width. */
+.rail .seg {
+  display: flex;
 }
 
 .seg button.on {
@@ -633,6 +684,29 @@ tr:last-child td {
   padding: 3px 8px;
   border-radius: 4px;
   border: 1px solid var(--line);
+}
+
+.stage-cover {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.stage-cover.on {
+  color: var(--accent);
+}
+
+button.stage-cover:hover {
+  color: var(--accent);
 }
 
 .stage-tag.top {
