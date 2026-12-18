@@ -44,17 +44,23 @@ func fileContentType(rel string) string {
 		return "image/gif"
 	case ".bmp":
 		return "image/bmp"
+	case ".mp4", ".m4v":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	case ".mov":
+		return "video/quicktime"
 	default:
 		return "application/octet-stream"
 	}
 }
 
 // contentDisposition formats a Content-Disposition header with both an ASCII
-// fallback filename and an RFC 5987 UTF-8 filename*. Only model and image
-// files may be served inline; every other kind is forced to attachment.
+// fallback filename and an RFC 5987 UTF-8 filename*. Only model, image and
+// video files may be served inline; every other kind is forced to attachment.
 func contentDisposition(kind, name string, inline bool) string {
 	disp := "attachment"
-	if inline && (kind == "model" || kind == "image") {
+	if inline && (kind == "model" || kind == "image" || kind == "video") {
 		disp = "inline"
 	}
 	return fmt.Sprintf(`%s; filename="%s"; filename*=UTF-8''%s`, disp, asciiFallback(name), rfc5987Encode(name))

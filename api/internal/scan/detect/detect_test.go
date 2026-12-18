@@ -156,3 +156,32 @@ func TestKindOf(t *testing.T) {
 		}
 	}
 }
+
+func TestKindOfVideo(t *testing.T) {
+	cases := map[string]Kind{"clip.mp4": KindVideo, "B.MOV": KindVideo, "c.m4v": KindVideo, "d.webm": KindVideo, "e.mkv": KindOther}
+	for n, want := range cases {
+		if got := KindOf(n); got != want {
+			t.Errorf("%s: %s want %s", n, got, want)
+		}
+	}
+}
+
+func TestVideoDoesNotMakeModel(t *testing.T) {
+	ms, _, _ := Detect(mk("clips/a.mp4"), generic)
+	if len(ms) != 0 {
+		t.Fatalf("videos alone made models: %v", rels(ms))
+	}
+	ms, _, _ = Detect(mk("M/a.stl", "M/clips/b.mp4"), generic)
+	if !eq(rels(ms), []string{"M"}) {
+		t.Fatalf("got %v", rels(ms))
+	}
+	var kind Kind
+	for _, f := range ms[0].Files {
+		if f.RelPath == "clips/b.mp4" {
+			kind = f.Kind
+		}
+	}
+	if kind != KindVideo {
+		t.Fatalf("clips/b.mp4 kind %q, want video", kind)
+	}
+}

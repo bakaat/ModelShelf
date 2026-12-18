@@ -12,6 +12,7 @@ const (
 	KindModel   Kind = "model"
 	KindArchive Kind = "archive"
 	KindImage   Kind = "image"
+	KindVideo   Kind = "video"
 	KindOther   Kind = "other"
 )
 
@@ -24,6 +25,8 @@ func KindOf(name string) Kind {
 		return KindArchive
 	case ".jpg", ".jpeg", ".png", ".webp", ".gif":
 		return KindImage
+	case ".mp4", ".m4v", ".webm", ".mov":
+		return KindVideo
 	}
 	return KindOther
 }

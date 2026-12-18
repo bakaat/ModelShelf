@@ -59,6 +59,8 @@ func TestContentDisposition(t *testing.T) {
 			`attachment; filename="Dr_che _1 _v2_ 100_.stl"; filename*=UTF-8''Dr%C3%A4che%20%231%20%22v2%22%20100%25.stl`},
 		{"model", "a.stl", true, `inline; filename="a.stl"; filename*=UTF-8''a.stl`},
 		{"image", "a.png", true, `inline; filename="a.png"; filename*=UTF-8''a.png`},
+		{"video", "a.mp4", true, `inline; filename="a.mp4"; filename*=UTF-8''a.mp4`},
+		{"video", "a.mp4", false, `attachment; filename="a.mp4"; filename*=UTF-8''a.mp4`},
 		{"other", "x.html", true, `attachment; filename="x.html"; filename*=UTF-8''x.html`},
 		{"archive", "x.zip", true, `attachment; filename="x.zip"; filename*=UTF-8''x.zip`},
 		{"other", "a;b\\c'(d)*\r\n.txt", false,
@@ -69,6 +71,41 @@ func TestContentDisposition(t *testing.T) {
 			t.Errorf("%q inline=%v:\n got %s\nwant %s", c.name, c.inline, got, c.want)
 		}
 	}
+}
+
+func TestFileContentTypeVideo(t *testing.T) {
+	cases := map[string]string{"x.mp4": "video/mp4", "x.m4v": "video/mp4", "x.webm": "video/webm", "x.MOV": "video/quicktime"}
+	for rel, want := range cases {
+		if got := fileContentType(rel); got != want {
+			t.Errorf("%s: %q want %q", rel, got, want)
+		}
+	}
+}
+
+func TestVideoServedInlineWithRange(t *testing.T) {
+	e := newEnv(t, nil)
+	e.writeFile(t, "prints/Dragon/dragon.stl", []byte("solid"))
+	e.writeFile(t, "prints/Dragon/clip.mp4", bytes.Repeat([]byte("v"), 1000))
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	fid := e.fileID(t, "Dragon", "clip.mp4")
+	for _, f := range e.detail(t, e.modelID(t, "Dragon")).Files {
+		if f.ID == fid && f.Kind != "video" {
+			t.Fatalf("clip.mp4 kind %q, want video", f.Kind)
+		}
+	}
+	rec := e.do(t, "GET", fmt.Sprintf("/api/files/%d?inline=1", fid), nil, "Range", "bytes=0-99")
+	if rec.Code != http.StatusPartialContent || rec.Body.Len() != 100 ||
+		rec.Header().Get("Content-Range") != "bytes 0-99/1000" {
+		t.Fatalf("range %d len %d %v", rec.Code, rec.Body.Len(), rec.Header())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "video/mp4" {
+		t.Fatalf("Content-Type %q", got)
+	}
+	if got := rec.Header().Get("Content-Disposition"); !bytes.HasPrefix([]byte(got), []byte("inline;")) {
+		t.Fatalf("Content-Disposition %q", got)
+	}
+	wantSafeHeaders(t, rec)
 }
 
 func TestFileServedWithType(t *testing.T) {

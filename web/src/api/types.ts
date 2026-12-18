@@ -93,7 +93,7 @@ export interface ModelSummary {
 export interface FileInfo {
   id: number;
   rel_path: string;
-  kind: "model" | "archive" | "image" | "other";
+  kind: "model" | "archive" | "image" | "video" | "other";
   size: number;
   mtime: string;
   previewable: boolean;
