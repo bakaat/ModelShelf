@@ -754,26 +754,13 @@ tr:last-child td {
   overflow: hidden;
 }
 
-.variant {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.variant-h {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  flex-wrap: wrap;
-  margin: 0;
-  font: 600 13px var(--f-mono);
-  color: var(--fg);
-}
-
-.variant-meta {
-  font: 400 12px var(--f-body);
-  color: var(--muted);
+.folder-name {
+  justify-self: start;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-weight: 500;
+  text-align: left;
 }
 
 .file-row {

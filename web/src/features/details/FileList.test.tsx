@@ -67,8 +67,16 @@ describe("FileList", () => {
       "https://api.lan/api/files/10",
     );
 
-    const downloadAll = screen.getByRole("link", { name: /Download all \(\.zip\)/i });
+    const downloadAll = screen.getByRole("link", { name: "Download all files" });
     expect(downloadAll).toHaveAttribute("href", "https://api.lan/api/models/42/download");
+    expect(downloadAll).toHaveAttribute(
+      "title",
+      "Downloads every model file, subfolders included. Images and videos are not included.",
+    );
+    expect(screen.getByRole("link", { name: "Download current folder" })).toHaveAttribute(
+      "href",
+      "https://api.lan/api/models/42/download?folder=.",
+    );
 
     const user = userEvent.setup();
     await user.click(previewBtn);
@@ -84,45 +92,94 @@ describe("FileList", () => {
     previewable: kind === "model",
   });
 
-  function renderList(list: FileInfo[], activeFileId: number | null = null) {
-    return render(
+  function renderList(list: FileInfo[], modelId = 42) {
+    return (
       <QueryClientProvider client={new QueryClient()}>
         <ApiClientProvider initialBase="https://api.lan">
-          <FileList modelId={42} files={list} previewMaxMb={150} activeFileId={activeFileId} onPreview={vi.fn()} />
+          <FileList key={modelId} modelId={modelId} files={list} previewMaxMb={150} activeFileId={null} onPreview={vi.fn()} />
         </ApiClientProvider>
-      </QueryClientProvider>,
+      </QueryClientProvider>
     );
   }
 
-  it("hides preview media and groups the rest by variant", () => {
-    renderList(
-      [
-        v(1, "a.stl", "model"),
-        v(2, "supported/a.stl", "model"),
-        v(3, "supported/b.zip", "archive"),
-        v(4, "cover.png", "image"),
-        v(5, "clip.mp4", "video"),
-      ],
-      2,
-    );
-    expect(screen.getByRole("heading", { name: "Files (3)" })).toBeInTheDocument();
+  const tree = [
+    v(1, "a.stl", "model"),
+    v(2, "parts/wing.stl", "model"),
+    v(3, "parts/inner/tail.stl", "model"),
+    v(4, "Dräche #1/x.stl", "model"),
+    v(5, "cover.png", "image"),
+    v(6, "clip.mp4", "video"),
+    v(7, "renders/r.png", "image"),
+  ];
+  const folderLink = () => screen.getByRole("link", { name: "Download current folder" });
+
+  it("shows the root's model files and its subfolders, not media", () => {
+    render(renderList(tree));
+    expect(screen.getByRole("heading", { name: "Files (1)" })).toBeInTheDocument();
+    expect(screen.getByText("a.stl")).toBeInTheDocument();
+    expect(screen.queryByText("wing.stl")).toBeNull();
     expect(screen.queryByText("cover.png")).toBeNull();
     expect(screen.queryByText("clip.mp4")).toBeNull();
-
-    const region = screen.getByRole("region", { name: "Variant supported" });
-    expect(within(region).getByText("a.stl")).toBeInTheDocument();
-    expect(within(region).getByText("b.zip")).toBeInTheDocument();
-    expect(within(region).getByText(/2 files/)).toBeInTheDocument();
-    expect(within(region).getByRole("button", { name: "Previewing" })).toBeInTheDocument();
-
-    const rootRow = screen.getAllByText("a.stl").find((el) => !region.contains(el));
-    expect(rootRow).toBeDefined();
-    expect(rootRow?.closest("section")).toBeNull();
+    expect(screen.queryByRole("button", { name: "renders" })).toBeNull();
+    const parts = screen.getByRole("button", { name: "parts" }).closest(".file-row") as HTMLElement;
+    expect(within(parts).getByText(/2 files/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dräche #1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Up" })).toBeNull();
   });
 
-  it("a single remaining group has no heading and full paths", () => {
-    renderList([v(1, "files/a.stl", "model"), v(2, "images/c.png", "image")]);
-    expect(screen.queryAllByRole("region")).toHaveLength(0);
-    expect(screen.getByText("files/a.stl")).toBeInTheDocument();
+  it("opens a subfolder without preview, zips it, and goes back up", async () => {
+    const user = userEvent.setup();
+    render(renderList(tree));
+    await user.click(screen.getByRole("button", { name: "parts" }));
+
+    const row = screen.getByText("wing.stl").closest(".file-row") as HTMLElement;
+    expect(within(row).getByRole("link", { name: "Download" })).toHaveAttribute("href", "https://api.lan/api/files/2");
+    expect(within(row).queryByRole("button", { name: /Preview/ })).toBeNull();
+    expect(screen.getByText("/parts")).toBeInTheDocument();
+    expect(folderLink().getAttribute("href")).toMatch(/\/api\/models\/42\/download\?folder=parts$/);
+    expect(screen.getByRole("link", { name: "Download all files" })).toHaveAttribute(
+      "href",
+      "https://api.lan/api/models/42/download",
+    );
+
+    await user.click(screen.getByRole("button", { name: "inner" }));
+    expect(screen.getByText("tail.stl")).toBeInTheDocument();
+    expect(folderLink().getAttribute("href")).toMatch(/folder=parts%2Finner$/);
+
+    await user.click(screen.getByRole("button", { name: "Up" }));
+    await user.click(screen.getByRole("button", { name: "Up" }));
+    expect(screen.getByText("a.stl")).toBeInTheDocument();
+    expect(folderLink().getAttribute("href")).toMatch(/\?folder=\.$/);
+  });
+
+  it("URL-encodes folder names", async () => {
+    const user = userEvent.setup();
+    render(renderList(tree));
+    await user.click(screen.getByRole("button", { name: "Dräche #1" }));
+    expect(folderLink().getAttribute("href")).toContain("folder=Dr%C3%A4che+%231");
+  });
+
+  it("disables Download current folder when the view has no model files", async () => {
+    const user = userEvent.setup();
+    render(renderList([v(1, "a.stl", "model"), v(2, "deep/a/b.stl", "model")]));
+    await user.click(screen.getByRole("button", { name: "deep" }));
+    expect(screen.queryByRole("link", { name: "Download current folder" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Download current folder" })).toBeDisabled();
+  });
+
+  it("disables Download all files when the model has only media", () => {
+    render(renderList([v(1, "cover.png", "image")]));
+    expect(screen.queryByRole("link", { name: "Download all files" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Download all files" })).toBeDisabled();
+  });
+
+  it("starts at the root again for another model", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(renderList(tree, 1));
+    await user.click(screen.getByRole("button", { name: "parts" }));
+    expect(screen.getByText("wing.stl")).toBeInTheDocument();
+    rerender(renderList(tree, 2));
+    expect(screen.getByText("a.stl")).toBeInTheDocument();
+    expect(screen.queryByText("wing.stl")).toBeNull();
   });
 });

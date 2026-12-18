@@ -162,6 +162,7 @@ function DetailsBody({
         <TagEditor modelId={model.id} tags={model.tags} />
 
         <FileList
+          key={model.id}
           modelId={model.id}
           files={model.files}
           previewMaxMb={previewMaxMb}

@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { useApiClient } from "../../api/context";
 import type { FileInfo } from "../../api/types";
 import { formatBytes } from "../../ui/format";
 import { meshKindFor } from "../viewer/meshKind";
-import { groupFiles } from "./variants";
+import { isModelFile, listFolder, parentFolder } from "./folders";
 
 export interface FileListProps {
   modelId: number;
@@ -12,18 +13,26 @@ export interface FileListProps {
   onPreview: (file: FileInfo) => void;
 }
 
+const ALL_FILES_HINT =
+  "Downloads every model file, subfolders included. Images and videos are not included.";
+
 function FileRow({
   file: f,
   label,
+  inRoot,
   previewMaxMb,
   activeFileId,
   onPreview,
-}: { file: FileInfo; label: string } & Pick<FileListProps, "previewMaxMb" | "activeFileId" | "onPreview">) {
+}: { file: FileInfo; label: string; inRoot: boolean } & Pick<
+  FileListProps,
+  "previewMaxMb" | "activeFileId" | "onPreview"
+>) {
   const client = useApiClient();
   const meshKind = meshKindFor(f.rel_path);
-  const canPreview = f.previewable && meshKind !== null;
-  const isTooLarge = f.kind === "model" && !f.previewable;
-  const isArchive = f.kind === "archive";
+  // Preview is offered for files directly in the model root only.
+  const canPreview = inRoot && f.previewable && meshKind !== null;
+  const isTooLarge = inRoot && f.kind === "model" && !f.previewable;
+  const isArchive = inRoot && f.kind === "archive";
   const isActive = activeFileId === f.id;
 
   return (
@@ -64,6 +73,22 @@ function FileRow({
   );
 }
 
+/** A zip link, or a disabled button when there is nothing to zip. */
+function ZipLink({ href, label, title, primary }: { href: string | null; label: string; title?: string; primary?: boolean }) {
+  if (href === null) {
+    return (
+      <button type="button" disabled title={title ?? "No model files here"}>
+        {label}
+      </button>
+    );
+  }
+  return (
+    <a href={href} download title={title} className={primary ? "btn-link primary" : "btn-link"}>
+      {label}
+    </a>
+  );
+}
+
 export function FileList({
   modelId,
   files,
@@ -72,58 +97,67 @@ export function FileList({
   onPreview,
 }: FileListProps) {
   const client = useApiClient();
-  const groups = groupFiles(files);
-  const count = groups.reduce((n, g) => n + g.files.length, 0);
+  // "" is the model root; the api names it "." because empty query values are dropped.
+  const [folder, setFolder] = useState("");
+  const view = listFolder(files, folder);
+  const inRoot = folder === "";
+  const zipPath = `/api/models/${modelId}/download`;
+  const hasModelFiles = files.some(isModelFile);
 
   return (
     <div className="stack" style={{ gap: 10 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <h3 className="section-h">Files ({count})</h3>
-        <a
-          href={client.url(`/api/models/${modelId}/download`)}
-          download
-          className="btn-link primary"
-        >
-          Download all (.zip)
-        </a>
+        <h3 className="section-h">Files ({view.files.length})</h3>
+        <div className="row">
+          <ZipLink
+            href={view.files.length > 0 ? client.url(zipPath, { folder: inRoot ? "." : folder }) : null}
+            label="Download current folder"
+          />
+          <ZipLink
+            href={hasModelFiles ? client.url(zipPath) : null}
+            label="Download all files"
+            title={ALL_FILES_HINT}
+            primary
+          />
+        </div>
       </div>
 
-      {groups.map((g) =>
-        g.name === null ? (
-          <div key="" className="files">
-            {g.files.map((r) => (
-              <FileRow
-                key={r.file.id}
-                file={r.file}
-                label={r.label}
-                previewMaxMb={previewMaxMb}
-                activeFileId={activeFileId}
-                onPreview={onPreview}
-              />
-            ))}
-          </div>
-        ) : (
-          <section key={g.name} aria-label={`Variant ${g.name}`} className="variant">
-            <h4 className="variant-h">
-              <span className="variant-name">{g.name}</span>
-              <span className="variant-meta">
-                {g.files.length} {g.files.length === 1 ? "file" : "files"} · {formatBytes(g.size)}
+      {!inRoot && (
+        <div className="row">
+          <span className="mono" style={{ fontSize: 12.5 }}>
+            /{folder}
+          </span>
+          <button type="button" onClick={() => setFolder(parentFolder(folder))}>
+            Up
+          </button>
+        </div>
+      )}
+
+      {(view.folders.length > 0 || view.files.length > 0) && (
+        <div className="files">
+          {view.folders.map((d) => (
+            <div key={d.path} className="file-row folder-row">
+              <button type="button" className="folder-name" onClick={() => setFolder(d.path)}>
+                {d.name}
+              </button>
+              <span className="sz">
+                {d.fileCount} {d.fileCount === 1 ? "file" : "files"} · {formatBytes(d.size)}
               </span>
-            </h4>
-            <div className="files">
-              {g.files.map((r) => (
-                <FileRow
-                key={r.file.id}
-                file={r.file}
-                label={r.label}
-                previewMaxMb={previewMaxMb}
-                activeFileId={activeFileId}
-                onPreview={onPreview}
-              />
-              ))}
+              <span />
             </div>
-          </section>
-        ),
+          ))}
+          {view.files.map((f) => (
+            <FileRow
+              key={f.id}
+              file={f}
+              label={f.rel_path.slice(f.rel_path.lastIndexOf("/") + 1)}
+              inRoot={inRoot}
+              previewMaxMb={previewMaxMb}
+              activeFileId={activeFileId}
+              onPreview={onPreview}
+            />
+          ))}
+        </div>
       )}
     </div>
   );
