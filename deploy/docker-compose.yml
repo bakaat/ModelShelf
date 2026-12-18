@@ -24,7 +24,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
     volumes:
       # Postgres 18+ images keep data under /var/lib/postgresql/<major>/docker.
-      - pgdata:/var/lib/postgresql
+      # v0.1 used the "pgdata" volume (Postgres 16 layout); it is left untouched.
+      # To carry a v0.1 database over, see "Upgrading from 0.1" in CHANGELOG.md.
+      - postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
@@ -89,7 +91,7 @@ services:
       - modelshelf
 
 volumes:
-  pgdata:
+  postgres:
 
 networks:
   modelshelf:

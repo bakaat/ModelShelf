@@ -38,9 +38,10 @@ All notable changes to Model Shelf are listed here. The format follows
 - Database migration `0002` widens the file-kind check to include `video`
   and re-classifies existing video files. A v0.1 database picks them up on
   upgrade, without a rescan.
-- PostgreSQL 19 replaces 16 in compose, the Unraid instructions and CI. The
-  compose volume now mounts `/var/lib/postgresql`: Postgres 18+ images keep
-  data in a per-major subfolder.
+- PostgreSQL 19 replaces 16 in compose, the Unraid instructions and CI.
+  Postgres 18+ images keep data in a per-major subfolder, so the compose
+  data volume is now `postgres`, mounted at `/var/lib/postgresql`. The v0.1
+  `pgdata` volume is no longer used and is left as it was.
 - Go 1.27 everywhere. `go.mod` pins the 1.27.5 toolchain, and CI reads it
   from there.
 - Images: alpine 3.25 (api), Node 26 LTS for the web build, nginx 1.30
@@ -70,11 +71,27 @@ All notable changes to Model Shelf are listed here. The format follows
 
 ### Upgrading from 0.1
 
-- Postgres data directories don't carry across major versions. To keep an
-  existing v0.1 database, back it up with `pg_dump`, start the new
-  `postgres:19-alpine` container on the new volume path, and restore the
-  backup. Alternatively, keep running your current Postgres 16 container;
-  nothing in the schema needs 19.
+- Postgres data directories don't carry across major versions. Compose
+  starts 0.2 on a new, empty `postgres` volume; your v0.1 data stays in
+  `pgdata`. To carry it over, copy it before the api first starts.
+  Otherwise the api creates an empty schema and the restore fails. From the
+  repo root, with compose project `deploy` (volume `deploy_pgdata`):
+
+  ```sh
+  docker compose -f deploy/docker-compose.yml down
+  docker compose -f deploy/docker-compose.yml up -d --wait postgres
+  docker run -d --name pg16-old -v deploy_pgdata:/var/lib/postgresql/data postgres:16-alpine
+  until docker exec pg16-old pg_isready -U modelshelf -q; do sleep 1; done
+  docker exec pg16-old pg_dump -U modelshelf -Fc modelshelf > modelshelf.dump
+  docker compose -f deploy/docker-compose.yml exec -T postgres \
+    pg_restore -U modelshelf -d modelshelf --no-owner --exit-on-error < modelshelf.dump
+  docker rm -f pg16-old
+  docker compose -f deploy/docker-compose.yml up -d
+  ```
+
+  Remove `deploy_pgdata` once 0.2 shows your data. On Unraid, do the same
+  with a new host folder for `/var/lib/postgresql`. Alternatively, keep
+  running Postgres 16 on the old volume: nothing in the schema needs 19.
 - Videos are never thumbnailed and never become the cover. A folder holding
   only videos is still not a model.
 
