@@ -4,7 +4,7 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.1] — Unreleased
+## [0.3.0] — Unreleased
 
 ### Added
 
@@ -168,6 +168,6 @@ libraries on a NAS or local disk.
   so the UI can explain them.
 - `DB_PASSWORD` is redacted from connection errors.
 
-[0.2.1]: https://github.com/bakaat/ModelShelf/compare/v0.2.0...HEAD
+[0.3.0]: https://github.com/bakaat/ModelShelf/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bakaat/ModelShelf/releases/tag/v0.1.0
