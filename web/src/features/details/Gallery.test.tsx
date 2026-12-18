@@ -45,6 +45,7 @@ describe("Gallery", () => {
     expect(video).not.toBeNull();
     expect(video?.hasAttribute("controls")).toBe(true);
     expect(video?.getAttribute("preload")).toBe("metadata");
+    expect(video?.getAttribute("aria-label")).toBe("clip.mp4");
     expect(video?.getAttribute("src")).toContain("/api/files/10");
     expect(video?.getAttribute("src")).toContain("inline=1");
   });

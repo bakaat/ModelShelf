@@ -64,6 +64,7 @@ export function Gallery({
         controls
         playsInline
         preload="metadata"
+        aria-label={active.rel_path}
         src={mainUrl}
         onError={() => setFailedMainUrl(mainUrl)}
       />
