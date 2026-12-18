@@ -1,6 +1,6 @@
 # Model Shelf
 
-Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ models, zip archives, and render images) stored on a NAS or local disk.
+Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ models, zip archives, render images, and videos) stored on a NAS or local disk.
 
 ## Key principles
 
@@ -134,9 +134,16 @@ Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/
 
 ## Development
 
-Requires Go 1.27+, Node 24+, PostgreSQL 16+, `gosec`, and `govulncheck`.
+Requires Go 1.27+, Node 24+, Docker (for the test database), `gosec`, and `govulncheck`.
 
 ```bash
+# Test database, same image as CI (database tests are skipped without TEST_DATABASE_URL;
+# make sets it to this container by default)
+docker run -d --name modelshelf-testdb -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=modelshelf -e POSTGRES_PASSWORD=modelshelf -e POSTGRES_DB=modelshelf_test \
+  postgres:19-alpine
+cd web && npm ci && cd ..
+
 # Run all checks (go vet, gosec, govulncheck, tsc, eslint, Go tests, Vitest)
 make gates
 

@@ -226,12 +226,13 @@ EP conformance review, and Ship/close reconciliation.
 
 | Action  | Command                                          |
 |---------|--------------------------------------------------|
-| Setup   | `brew install postgresql@19 && brew services start postgresql@19` (no launchd/systemd: `pg_ctl -D "$(brew --prefix)/var/postgresql@19" -l /tmp/pg.log start`); `postgresql@19` is keg-only, add `$(brew --prefix postgresql@19)/bin` to PATH; `createuser -s modelshelf; psql -c "alter user modelshelf password 'modelshelf'" postgres; createdb -O modelshelf modelshelf_test`; `cd web && npm ci` |
+| Setup   | Test DB in a container matching CI: `docker run -d --name modelshelf-testdb -p 127.0.0.1:5432:5432 -e POSTGRES_USER=modelshelf -e POSTGRES_PASSWORD=modelshelf -e POSTGRES_DB=modelshelf_test postgres:19-alpine` (later: `docker start modelshelf-testdb`); `cd web && npm ci` |
 | Tests   | `make test-api test-web`                         |
 | Gates   | `make gates`                                     |
 
-Spec and plan: `docs/superpowers/specs/` and
-`docs/superpowers/plans/2026-12-13-model-shelf.md`.
+Spec and plans: `docs/superpowers/specs/`, v1
+`docs/superpowers/plans/2026-12-13-model-shelf.md`, v0.2
+`docs/superpowers/plans/2026-12-17-v0.2-media-and-variants-r2.md`.
 
 ### Load-bearing invariants
 
