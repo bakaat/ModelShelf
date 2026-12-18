@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"path/filepath"
 	"strings"
@@ -205,7 +206,13 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
+	// r.URL.Query() silently drops pairs it cannot parse, which would turn a
+	// malformed folder into a whole-model zip; reject those, and repeats.
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(q["folder"]) > 1 {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "folder must be . or a folder of the model")
+		return
+	}
 	scoped := q.Has("folder")
 	folder := q.Get("folder")
 	if scoped && !validZipFolder(folder) {

@@ -581,7 +581,11 @@ func TestDownloadFolderRejectsBadPaths(t *testing.T) {
 			t.Errorf("folder %q: status %d, want 400", v, rec.Code)
 		}
 	}
-	for _, raw := range []string{"folder=%2e%2e%2fx", "folder=%2Fparts", "folder=.%2Fparts"} {
+	for _, raw := range []string{
+		"folder=%2e%2e%2fx", "folder=%2Fparts", "folder=.%2Fparts",
+		// Unparseable or repeated pairs must not fall back to the whole model.
+		"folder=a;b", "folder=%zz", "folder=parts&folder=..%2Fx",
+	} {
 		rec := e.do(t, "GET", fmt.Sprintf("/api/models/%d/download?%s", id, raw), nil)
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", raw, rec.Code)
