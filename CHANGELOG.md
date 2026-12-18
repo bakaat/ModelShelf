@@ -58,8 +58,9 @@ All notable changes to Model Shelf are listed here. The format follows
   TypeScript 6.0 (7 waits for typescript-eslint support), three 0.187,
   jsdom 31, React Testing Library and jest-dom 8. Code flagged by the React
   Compiler lint rules was reworked to avoid syncing state in effects.
-- CI publishes images only after the gates and the image builds pass;
-  `images.yml` is folded into `ci.yml`. Image builds share a build cache.
+- CI runs in order: gates, then image builds and smoke tests, then publish.
+  A failing gate skips the image builds. `images.yml` is folded into
+  `ci.yml`. Image builds share a build cache.
 - Every GitHub Action is on its latest major and pinned by commit SHA.
 - Development: the test database runs as a `postgres:19-alpine` container,
   the same image CI uses. Agent instructions live in `AGENTS.md`, which
