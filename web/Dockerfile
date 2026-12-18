@@ -10,6 +10,8 @@ COPY . .
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.30-alpine
+LABEL org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/bakaat/ModelShelf"
 
 COPY --from=build --chown=101:101 /src/dist /usr/share/nginx/html
 COPY --chown=101:101 docker/default.conf.template /etc/nginx/templates/default.conf.template

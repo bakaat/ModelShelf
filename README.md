@@ -162,3 +162,7 @@ The git tag `vX.Y.Z` (Semantic Versioning) is the release version. `web/package.
 3. CI checks the tag against both files, runs the gates, publishes `ghcr.io/bakaat/modelshelf-{api,web}` as `X.Y.Z`, `X.Y` and `latest`, and creates the GitHub Release with the CHANGELOG entry as its notes.
 
 Start the next entry as `## [X.Y+1.0] — Unreleased` and bump `web/package.json` to match.
+
+## License
+
+[MIT](LICENSE). Third-party libraries keep their own licenses (MIT and BSD-3-Clause).
