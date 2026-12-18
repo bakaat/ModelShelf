@@ -24,10 +24,10 @@ func newProvider(pool *pgxpool.Pool) (*goose.Provider, func(), error) {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, sub)
 	if err != nil {
-		sqlDB.Close()
+		_ = sqlDB.Close()
 		return nil, nil, fmt.Errorf("goose provider: %w", err)
 	}
-	return p, func() { sqlDB.Close() }, nil
+	return p, func() { _ = sqlDB.Close() }, nil
 }
 
 // Migrate applies all pending migrations. Safe to call repeatedly.
