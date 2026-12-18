@@ -15,7 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"modelshelf/api/internal/db/testdb"
 )
 
 // closedPort reserves an unused loopback port and closes it immediately so
@@ -113,6 +116,7 @@ func isolatedDSN(t *testing.T, baseDSN string) string {
 		t.Fatal(err)
 	}
 	schema := "test_main_" + hex.EncodeToString(b[:])
+	testdb.EnsureCitext(t, baseDSN)
 	ctx := context.Background()
 	admin, err := pgxpool.New(ctx, baseDSN)
 	if err != nil {
@@ -197,5 +201,27 @@ func TestRunConnectsDBAndBecomesReady(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("run did not exit within 3s after cancel")
+	}
+}
+
+// isolatedDSN must leave citext in public before the migrations run;
+// otherwise 0001 creates it inside the throwaway schema, racing testdb in
+// other packages and vanishing with the schema's drop cascade.
+func TestIsolatedDSNPutsCitextInPublic(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	isolatedDSN(t, dsn)
+	conn, err := pgx.Connect(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	var schema string
+	err = conn.QueryRow(context.Background(),
+		`select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'citext'`).Scan(&schema)
+	if err != nil || schema != "public" {
+		t.Fatalf("citext schema %q, err %v; want public", schema, err)
 	}
 }

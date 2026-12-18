@@ -18,6 +18,30 @@ import (
 // LocalUserID is the seeded "Local" user.
 const LocalUserID int64 = 1
 
+// EnsureCitext creates the citext extension in public before any test schema
+// is migrated. Every test that migrates its own schema must call it first:
+// otherwise migration 0001 creates citext inside that schema, racing other
+// test packages, and the schema's drop cascade removes it for everyone.
+// The advisory lock serialises packages running in parallel; it is
+// session-level, so it runs on one dedicated connection.
+func EnsureCitext(t *testing.T, url string) {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("connect admin: %v", err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `select pg_advisory_lock(7301)`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(ctx, `create extension if not exists citext schema public`)
+	_, _ = conn.Exec(ctx, `select pg_advisory_unlock(7301)`)
+	if err != nil {
+		t.Fatalf("create citext: %v", err)
+	}
+}
+
 // New returns a pool bound to a fresh, migrated schema that is dropped on cleanup.
 // It skips the test when TEST_DATABASE_URL is unset.
 func New(t *testing.T) *pgxpool.Pool {
@@ -28,22 +52,13 @@ func New(t *testing.T) *pgxpool.Pool {
 	}
 	ctx := context.Background()
 
+	EnsureCitext(t, url)
+
 	admin, err := pgx.Connect(ctx, url)
 	if err != nil {
 		t.Fatalf("connect admin: %v", err)
 	}
 	defer admin.Close(ctx)
-
-	// citext lives in public so every test schema can resolve it; the lock
-	// serialises concurrent test packages racing to create it.
-	if _, err := admin.Exec(ctx, `select pg_advisory_lock(7301)`); err != nil {
-		t.Fatal(err)
-	}
-	_, err = admin.Exec(ctx, `create extension if not exists citext schema public`)
-	_, _ = admin.Exec(ctx, `select pg_advisory_unlock(7301)`)
-	if err != nil {
-		t.Fatalf("create citext: %v", err)
-	}
 
 	var b [6]byte
 	_, _ = rand.Read(b[:])
