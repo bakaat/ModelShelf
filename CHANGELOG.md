@@ -8,11 +8,12 @@ All notable changes to Model Shelf are listed here. The format follows
 
 ### Added
 
-- **Choose the cover.** A star button on the image shown in the preview box
-  sets it as the model's cover (`PUT /api/models/{id}/cover`); the current
-  cover shows a filled star. Rescans keep your choice while the image
-  exists, and migrating a renamed folder carries it over. The preview box
-  now lists videos, then the cover, then the other images.
+- **Choose the cover.** A picture-frame button on the image shown in the
+  preview box sets it as the model's cover (`PUT /api/models/{id}/cover`);
+  the current cover shows a filled frame with a check mark. Rescans keep
+  your choice while the image exists, and migrating a renamed folder carries
+  it over. The preview box now lists videos, then the cover, then the other
+  images.
 - Model Shelf is licensed under the [MIT License](LICENSE). `web/package.json`
   and both images (`org.opencontainers.image.licenses`) say so, and the images
   link back to the repository (`org.opencontainers.image.source`).

@@ -12,16 +12,41 @@ function PlayGlyph() {
   );
 }
 
-function StarGlyph({ filled }: { filled: boolean }) {
+/** Picture frame; on the cover it is filled and carries a check mark. */
+function CoverGlyph({ isCover }: { isCover: boolean }) {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-      <path
-        d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"
-        fill={filled ? "currentColor" : "none"}
+      <rect
+        x="3.5"
+        y="4.5"
+        width="17"
+        height="15"
+        rx="2"
+        fill={isCover ? "currentColor" : "none"}
         stroke="currentColor"
         strokeWidth="1.6"
-        strokeLinejoin="round"
       />
+      {isCover ? (
+        <path
+          d="M8 12.2l2.6 2.6L16 9.4"
+          fill="none"
+          stroke="var(--surface)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <>
+          <circle cx="9" cy="9.5" r="1.6" fill="currentColor" />
+          <path
+            d="M4 17.5l5-5 3.5 3.5 2.5-2.5 5 4.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
     </svg>
   );
 }
@@ -104,7 +129,7 @@ export function Gallery({
         {!isVideo &&
           (active.id === coverFileId ? (
             <span className="stage-cover on" role="img" aria-label="Model cover" title="Model cover">
-              <StarGlyph filled />
+              <CoverGlyph isCover />
             </span>
           ) : (
             <button
@@ -115,7 +140,7 @@ export function Gallery({
               disabled={setCover.isPending}
               onClick={() => setCover.mutate(active.id)}
             >
-              <StarGlyph filled={false} />
+              <CoverGlyph isCover={false} />
             </button>
           ))}
       </div>
