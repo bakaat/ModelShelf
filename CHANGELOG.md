@@ -14,6 +14,9 @@ All notable changes to Model Shelf are listed here. The format follows
   your choice while the image exists, and migrating a renamed folder carries
   it over. The preview box now lists videos, then the cover, then the other
   images.
+- **AVIF images.** `.avif` files count as model images (served as
+  `image/avif`). Go can't decode AVIF, so they get no server thumbnail: the
+  thumbnail URL serves the original, and the browser displays it.
 - Model Shelf is licensed under the [MIT License](LICENSE). `web/package.json`
   and both images (`org.opencontainers.image.licenses`) say so, and the images
   link back to the repository (`org.opencontainers.image.source`).
@@ -28,6 +31,9 @@ All notable changes to Model Shelf are listed here. The format follows
 
 - Database migration `0003` adds `models.cover_pinned`. Covers chosen
   automatically stay as they are until you pick one.
+- Migration `0004` re-classifies existing `.avif` files as images, without a
+  rescan, and gives models that had no cover the automatic choice. AVIF
+  files then leave the Files list and zips, like other images.
 
 ## [0.2.0] — 2026-12-18
 

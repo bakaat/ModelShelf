@@ -308,6 +308,7 @@ func (s *Store) ImagesForThumbs(ctx context.Context, rootID int64) ([]ImageFile,
 	rows, err := s.Pool.Query(ctx, `select f.id, r.path, m.rel_path, f.rel_path, f.size, f.mtime, coalesce(f.thumb_key, '')
 		from files f join models m on m.id = f.model_id join library_roots r on r.id = m.root_id
 		where m.root_id = $1 and m.status = 'present' and f.kind = 'image'
+			and lower(f.rel_path) not like '%.avif' -- Go cannot decode AVIF
 		order by f.id`, rootID)
 	if err != nil {
 		return nil, err

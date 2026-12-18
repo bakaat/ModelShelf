@@ -621,3 +621,26 @@ func TestDownloadFolderWithNothingToZipIs404(t *testing.T) {
 	}
 	wantStatus(t, e.do(t, "GET", folderURL(id, "deep/a"), nil), http.StatusOK, "")
 }
+
+// Go cannot decode AVIF, so the thumb endpoint serves the original instead;
+// browsers display it themselves.
+func TestAvifServedInPlaceOfThumb(t *testing.T) {
+	if got := fileContentType("x.AVIF"); got != "image/avif" {
+		t.Fatalf("content type %q", got)
+	}
+	e := newEnv(t, nil)
+	e.withThumbs(t)
+	e.writeFile(t, "prints/Dragon/dragon.stl", []byte("solid"))
+	e.writeFile(t, "prints/Dragon/render.avif", []byte("avifdata"))
+	e.writeFile(t, "prints/Dragon/cover.png", []byte("png"))
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	rec := e.do(t, "GET", fmt.Sprintf("/api/files/%d/thumb", e.fileID(t, "Dragon", "render.avif")), nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	wantSafeHeaders(t, rec)
+	if rec.Body.String() != "avifdata" || rec.Header().Get("Content-Type") != "image/avif" {
+		t.Fatalf("avif thumb %q %v", rec.Body.String(), rec.Header())
+	}
+	// Other images without a thumbnail still 404.
+	wantStatus(t, e.do(t, "GET", fmt.Sprintf("/api/files/%d/thumb", e.fileID(t, "Dragon", "cover.png")), nil), http.StatusNotFound, "not_found")
+}

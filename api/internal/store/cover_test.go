@@ -149,3 +149,18 @@ func TestMigrateKeepsTargetsOwnPinnedCover(t *testing.T) {
 		t.Fatalf("target cover = %d, want its own pin %d", got, own)
 	}
 }
+
+func TestImagesForThumbsSkipsAvif(t *testing.T) {
+	s := newStore(t)
+	lib := addLib(t, s, "/libraries/a")
+	id := addModel(t, s, lib, "Dragon")
+	png := addFile(t, s, id, "a.png", "image", 1)
+	addFile(t, s, id, "b.AVIF", "image", 1)
+	got, err := s.ImagesForThumbs(context.Background(), lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != png {
+		t.Fatalf("images for thumbs = %+v, want only a.png", got)
+	}
+}

@@ -149,7 +149,7 @@ func TestDetectImagesOnlyNotModel(t *testing.T) {
 }
 
 func TestKindOf(t *testing.T) {
-	cases := map[string]Kind{"A.STL": KindModel, "b.Obj": KindModel, "c.ZIP": KindArchive, "d.jpeg": KindImage, "e.3mf": KindOther}
+	cases := map[string]Kind{"A.STL": KindModel, "b.Obj": KindModel, "c.ZIP": KindArchive, "d.jpeg": KindImage, "e.3mf": KindOther, "f.AVIF": KindImage}
 	for n, want := range cases {
 		if got := KindOf(n); got != want {
 			t.Errorf("%s: %s want %s", n, got, want)
