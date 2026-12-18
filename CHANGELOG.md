@@ -15,11 +15,14 @@ All notable changes to Model Shelf are listed here. The format follows
   natural path order (`img2` before `img10`). It opens on the cover image.
   Videos load metadata only until played. A video the browser can't decode
   shows a message and a Download link.
-- **Variants in the Files section.** Each first-level subfolder of a model
-  (for example `supported/`, `unsupported/` or `option 2/`) is listed as its
-  own variant, with a file count and total size. Files in the model root come
-  first, with no heading. If only one group is left, the list looks as it did
-  in v0.1.
+- **Folder browser in the Files section.** It opens on the model root: its
+  model files plus one row per subfolder, with a file count and size. Click a
+  subfolder to open it and **Up** to go back, as in the folder picker.
+  Preview is offered for root files only. **Download current folder** zips
+  the files in view (`GET /api/models/{id}/download?folder=`). The value must
+  be `.` (the root) or a clean subfolder path of that model, matched against
+  its indexed files and never resolved on disk. Anything else gets 400 or
+  404.
 - GitHub Releases from tags. Pushing `vX.Y.Z` checks the tag against
   `web/package.json` and a dated CHANGELOG entry, publishes the images, and
   creates the release with the CHANGELOG entry as its notes. See
@@ -70,6 +73,9 @@ All notable changes to Model Shelf are listed here. The format follows
   traversal.
 
 ### Upgrading from 0.1
+
+- **Download all (.zip)** is now **Download all files**. Zips no longer
+  contain images or videos, only model files (everything else).
 
 - Postgres data directories don't carry across major versions. Compose
   starts 0.2 on a new, empty `postgres` volume; your v0.1 data stays in

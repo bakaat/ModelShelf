@@ -8,7 +8,7 @@ Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ m
 - **No path exposure:** Files are addressed by database ID only; symlinks are never followed.
 - **Browser-friendly 3D preview & downloads:** Lazy-loaded Three.js STL/OBJ preview (with a configurable size guard), HTTP `Range` support, and streaming uncompressed `.zip` download of whole model folders.
 - **Media preview:** The details page plays `.mp4`, `.m4v`, `.webm` and `.mov` videos next to the model's images (videos first, then images). Videos stream with `Range` requests and are never thumbnailed.
-- **Variants:** Each first-level subfolder of a model (for example `supported/` or `unsupported/`) is listed as its own variant in the Files section; images and videos are left out of that list because they appear in the preview box.
+- **Folder browser:** The Files section opens on the model root and lists its files and subfolders; click a subfolder to open it, **Up** to go back. **Download current folder** zips the files in view, **Download all files** zips every model file. Zips and the list leave out images and videos, which appear in the preview box.
 - **Move & rename recovery:** Missing folders are detected on scan, matched by file fingerprint, and can migrate their tags, printed history, and custom display names onto the renamed folder.
 
 ---

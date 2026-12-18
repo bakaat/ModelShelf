@@ -238,6 +238,6 @@ Spec and plans: `docs/superpowers/specs/`, v1
 ### Load-bearing invariants
 
 - The api never writes, renames or deletes anything under a library or `MOUNT_BASE`. Only `DATA_PATH` is writable.
-- Files are addressed by DB id only; no endpoint accepts a filesystem path, except `GET /api/mounts?path=`, which is relative to `MOUNT_BASE` and re-validated (spec section 8).
+- Files are addressed by DB id only; no endpoint accepts a filesystem path, except `GET /api/mounts?path=`, which is relative to `MOUNT_BASE` and re-validated, and `GET /api/models/{id}/download?folder=`, which must be `.` or a clean subfolder path matched against that model's DB rows and is never resolved on disk (spec section 8).
 - Symlinks are never followed (scanner, folder picker, file serving).
 - `DB_PASSWORD` is never returned by any endpoint.
