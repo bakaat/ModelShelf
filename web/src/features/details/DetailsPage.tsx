@@ -2,9 +2,9 @@ import {
   Component,
   Suspense,
   lazy,
-  useMemo,
   useState,
   type ComponentType,
+  type LazyExoticComponent,
   type ReactNode,
 } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -24,6 +24,18 @@ import { TagEditor } from "./TagEditor";
 type ViewerLoader = () => Promise<{ default: ComponentType<ModelViewerProps> }>;
 
 const defaultViewerLoader: ViewerLoader = () => import("../viewer/ModelViewer");
+
+// One lazy component per loader, created outside render so React keeps it
+// mounted across renders.
+const lazyViewers = new WeakMap<ViewerLoader, LazyExoticComponent<ComponentType<ModelViewerProps>>>();
+function lazyViewer(loader: ViewerLoader) {
+  let viewer = lazyViewers.get(loader);
+  if (!viewer) {
+    viewer = lazy(loader);
+    lazyViewers.set(loader, viewer);
+  }
+  return viewer;
+}
 
 class ViewerErrorBoundary extends Component<
   { children: ReactNode; onError: (msg: string) => void },
@@ -59,7 +71,7 @@ function DetailsBody({
     null
   );
   const [viewerError, setViewerError] = useState<string | null>(null);
-  const LazyViewer = useMemo(() => lazy(loadViewer), [loadViewer]);
+  const LazyViewer = lazyViewer(loadViewer);
 
   const handlePreview = (file: FileInfo) => {
     const kind = meshKindFor(file.rel_path);
@@ -87,7 +99,9 @@ function DetailsBody({
                       </div>
                     }
                   >
+                    {/* eslint-disable-next-line react-hooks/static-components -- lazyViewer caches one component per loader, so its identity is stable across renders */}
                     <LazyViewer
+                      key={previewFile.file.id}
                       url={client.url(`/api/files/${previewFile.file.id}`, { inline: 1 })}
                       kind={previewFile.kind}
                       onError={setViewerError}

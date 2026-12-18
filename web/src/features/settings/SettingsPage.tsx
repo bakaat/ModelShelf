@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../api/context";
 import { useSettings, useUpdateSettings } from "../../api/hooks";
@@ -17,11 +17,9 @@ export function SettingsPage() {
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (settingsQuery.data && !dirty) {
-      setDraft(settingsQuery.data.values);
-    }
-  }, [settingsQuery.data, dirty]);
+  if (settingsQuery.data && !dirty && draft !== settingsQuery.data.values) {
+    setDraft(settingsQuery.data.values);
+  }
 
   const hasStoredBase = (() => {
     try {

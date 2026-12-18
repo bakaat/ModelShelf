@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "../../api/context";
 import { useCompleteSetup, useMounts, useSettings } from "../../api/hooks";
@@ -33,20 +33,18 @@ export function SetupWizard() {
     }
   })();
 
-  useEffect(() => {
-    if (settingsQuery.data && !draft) {
-      const vals = settingsQuery.data.values;
-      if (
-        crossOrigin &&
-        !settingsQuery.data.locked.cors_origins &&
-        vals.cors_origins.length === 0
-      ) {
-        setDraft({ ...vals, cors_origins: [window.location.origin] });
-      } else {
-        setDraft(vals);
-      }
+  if (settingsQuery.data && !draft) {
+    const vals = settingsQuery.data.values;
+    if (
+      crossOrigin &&
+      !settingsQuery.data.locked.cors_origins &&
+      vals.cors_origins.length === 0
+    ) {
+      setDraft({ ...vals, cors_origins: [window.location.origin] });
+    } else {
+      setDraft(vals);
     }
-  }, [settingsQuery.data, draft, crossOrigin]);
+  }
 
   if (settingsQuery.isError) {
     return (

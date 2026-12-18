@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { SettingsValues } from "../../api/types";
 
 export interface SettingsFormProps {
@@ -49,33 +49,34 @@ export function SettingsForm({
   const [subdirsText, setSubdirsText] = useState(() => value.model_subdir_names.join(", "));
   const [originsText, setOriginsText] = useState(() => value.cors_origins.join("\n"));
 
-  useEffect(() => {
+  // When a value changes from outside (load, save, reset), resync its text
+  // field unless the text already means the same thing.
+  const [synced, setSynced] = useState(value);
+  if (synced.scan_workers !== value.scan_workers) {
     setWorkersText((prev) =>
       Number.parseInt(prev, 10) === value.scan_workers ? prev : String(value.scan_workers)
     );
-  }, [value.scan_workers]);
-
-  useEffect(() => {
+  }
+  if (synced.preview_max_mb !== value.preview_max_mb) {
     setPreviewText((prev) =>
       Number.parseInt(prev, 10) === value.preview_max_mb ? prev : String(value.preview_max_mb)
     );
-  }, [value.preview_max_mb]);
-
-  useEffect(() => {
+  }
+  if (synced.model_subdir_names !== value.model_subdir_names) {
     setSubdirsText((prev) =>
       sameList(parseList(prev, /,/), value.model_subdir_names)
         ? prev
         : value.model_subdir_names.join(", ")
     );
-  }, [value.model_subdir_names]);
-
-  useEffect(() => {
+  }
+  if (synced.cors_origins !== value.cors_origins) {
     setOriginsText((prev) =>
       sameList(parseList(prev, /[\n,]/), value.cors_origins)
         ? prev
         : value.cors_origins.join("\n")
     );
-  }, [value.cors_origins]);
+  }
+  if (synced !== value) setSynced(value);
 
   const showScanning = section === "all" || section === "scanning";
   const showAccess = section === "all" || section === "access";

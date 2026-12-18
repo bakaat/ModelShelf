@@ -22,9 +22,11 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
   const scanId = scanStatus.data?.id ?? null;
 
   // Sync local search input when URL changes externally (e.g. Clear filters or Back).
-  useEffect(() => {
+  const [syncedSearch, setSyncedSearch] = useState(search);
+  if (search !== syncedSearch) {
+    setSyncedSearch(search);
     setDraftSearch(search);
-  }, [search]);
+  }
 
   // Debounce search query updates to avoid API/history spam on every keystroke.
   useEffect(() => {

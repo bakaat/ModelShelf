@@ -14,7 +14,9 @@ export interface ModelViewerProps {
 export default function ModelViewer({ url, kind, onError }: ModelViewerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  useEffect(() => {
+    onErrorRef.current = onError;
+  });
 
   const [progress, setProgress] = useState<{ loaded: number; total: number | null } | null>({
     loaded: 0,
@@ -32,8 +34,6 @@ export default function ModelViewer({ url, kind, onError }: ModelViewerProps) {
     let controls: OrbitControls | null = null;
     let meshRoot: THREE.Object3D | null = null;
     let observer: ResizeObserver | null = null;
-
-    setProgress({ loaded: 0, total: null });
 
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xffffff, 0x3b4850, 1.1));
@@ -59,7 +59,7 @@ export default function ModelViewer({ url, kind, onError }: ModelViewerProps) {
       controls?.dispose();
       renderer?.dispose();
       host.replaceChildren();
-      setProgress(null);
+      // The parent swaps the viewer for the error message.
       onErrorRef.current(
         err instanceof Error ? err.message : "WebGL is unavailable in this browser"
       );
