@@ -165,3 +165,25 @@ func TestMigration0002VideoKind(t *testing.T) {
 		t.Fatalf("after down: %v", got)
 	}
 }
+
+func TestMigration0003CoverPinned(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	hasColumn := func() bool {
+		var ok bool
+		if err := pool.QueryRow(ctx, `select exists (select 1 from information_schema.columns
+			where table_schema = current_schema() and table_name = 'models' and column_name = 'cover_pinned')`).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !hasColumn() {
+		t.Fatal("cover_pinned missing after up")
+	}
+	if err := db.MigrateDownTo(ctx, pool, 2); err != nil {
+		t.Fatal(err)
+	}
+	if hasColumn() {
+		t.Fatal("cover_pinned still there after down")
+	}
+}

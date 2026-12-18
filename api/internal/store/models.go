@@ -287,6 +287,28 @@ func (s *Store) FileThumbKey(ctx context.Context, id int64) (string, error) {
 	return key, err
 }
 
+// SetCover pins fileID as the model's cover; scans keep it while the file
+// exists. ErrNotFound for an unknown or hidden model, ErrNotCoverImage when
+// fileID is not an image of that model.
+func (s *Store) SetCover(ctx context.Context, modelID, fileID int64) error {
+	var exists, ok bool
+	err := s.Pool.QueryRow(ctx, `select true,
+		exists (select 1 from files f where f.id = $2 and f.model_id = m.id and f.kind = 'image')
+		from models m join library_roots r on r.id = m.root_id and r.state = 'active'
+		where m.id = $1`, modelID, fileID).Scan(&exists, &ok)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotCoverImage
+	}
+	_, err = s.Pool.Exec(ctx, `update models set cover_file_id = $2, cover_pinned = true where id = $1`, modelID, fileID)
+	return err
+}
+
 // SetDisplayName sets the display name; nil or blank resets to the dir name.
 func (s *Store) SetDisplayName(ctx context.Context, id int64, name *string) error {
 	var v *string

@@ -267,8 +267,12 @@ func writeFiles(ctx context.Context, tx pgx.Tx, modelID int64, files []detect.Fi
 		modelID, rels, kinds, sizes, mtimes); err != nil {
 		return err
 	}
+	// A cover the user pinned stays while its file row exists; a deleted file
+	// already nulled cover_file_id (FK), so the automatic choice returns.
 	_, err := tx.Exec(ctx, `update models set total_size = $2,
-		cover_file_id = (select id from files where model_id = $1 and rel_path = $3)
+		cover_pinned = cover_pinned and cover_file_id is not null,
+		cover_file_id = case when cover_pinned and cover_file_id is not null then cover_file_id
+			else (select id from files where model_id = $1 and rel_path = $3) end
 		where id = $1`, modelID, total, coverOf(files))
 	return err
 }

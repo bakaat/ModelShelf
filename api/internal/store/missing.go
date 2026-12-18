@@ -190,6 +190,11 @@ func (s *Store) Migrate(ctx context.Context, missingID, targetID int64) error {
 		`update models t set display_name = src.display_name
 			from models src where src.id = $1 and t.id = $2
 				and t.display_name is null and src.display_name is not null`,
+		// A pinned cover moves to the target's file with the same rel_path.
+		`update models t set cover_file_id = tf.id, cover_pinned = true
+			from models src join files sf on sf.id = src.cover_file_id
+			join files tf on tf.model_id = $2 and tf.rel_path = sf.rel_path and tf.kind = 'image'
+			where src.id = $1 and src.cover_pinned and t.id = $2`,
 	} {
 		if _, err := tx.Exec(ctx, q, missingID, targetID); err != nil {
 			return err
