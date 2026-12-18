@@ -17,6 +17,9 @@ All notable changes to Model Shelf are listed here. The format follows
 - **AVIF images.** `.avif` files count as model images (served as
   `image/avif`). Go can't decode AVIF, so they get no server thumbnail: the
   thumbnail URL serves the original, and the browser displays it.
+- **Logo and icons.** The app has a favicon, home-screen icons and a web
+  manifest, and shows the mark in the header. The README shows the logo, and
+  the Unraid templates show the icon. Sources are in `assets/`.
 - Model Shelf is licensed under the [MIT License](LICENSE). `web/package.json`
   and both images (`org.opencontainers.image.licenses`) say so, and the images
   link back to the repository (`org.opencontainers.image.source`).

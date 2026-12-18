@@ -1,4 +1,9 @@
-# Model Shelf
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/web/logo-horizontal-dark.png">
+    <img src="assets/web/logo-horizontal-light.png" alt="Model Shelf" width="420">
+  </picture>
+</h1>
 
 Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ models, zip archives, render images, and videos) stored on a NAS or local disk.
 

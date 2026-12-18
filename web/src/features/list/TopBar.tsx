@@ -106,6 +106,7 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
   return (
     <header className="topbar">
       <Link to="/" className="brand">
+        <img src="/logo.svg" alt="" width={24} height={24} />
         Model Shelf
       </Link>
       <input

@@ -34,6 +34,11 @@ server {
 
     # index.html names the hashed bundles; never cache it, or an upgrade
     # keeps serving the old app.
+    # nginx's mime.types has no entry for .webmanifest.
+    location = /site.webmanifest {
+        default_type application/manifest+json;
+    }
+
     location = /index.html {
         add_header Cache-Control "no-cache";
     }

@@ -194,6 +194,7 @@ export function DetailsPage({
         <header className="topbar" style={{ justifyContent: "space-between" }}>
           <div className="row" style={{ gap: 12 }}>
             <Link to="/" className="brand">
+              <img src="/logo.svg" alt="" width={24} height={24} />
               Model Shelf
             </Link>
             <Link to="/" style={{ fontSize: 13 }}>
