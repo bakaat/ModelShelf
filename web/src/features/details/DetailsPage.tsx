@@ -1,3 +1,4 @@
+import { Brand } from "../../ui/Brand";
 import {
   Component,
   Suspense,
@@ -193,10 +194,7 @@ export function DetailsPage({
       <div className="app-frame">
         <header className="topbar" style={{ justifyContent: "space-between" }}>
           <div className="row" style={{ gap: 12 }}>
-            <Link to="/" className="brand">
-              <img src="/logo.svg" alt="" width={24} height={24} />
-              Model Shelf
-            </Link>
+            <Brand />
             <Link to="/" style={{ fontSize: 13 }}>
               ← Back to catalogue
             </Link>

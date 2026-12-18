@@ -1,3 +1,4 @@
+import { Brand } from "../../ui/Brand";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -105,10 +106,7 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
 
   return (
     <header className="topbar">
-      <Link to="/" className="brand">
-        <img src="/logo.svg" alt="" width={24} height={24} />
-        Model Shelf
-      </Link>
+      <Brand />
       <input
         type="search"
         className="search"

@@ -1,3 +1,4 @@
+import { Brand } from "../../ui/Brand";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -215,10 +216,7 @@ export function MissingPage() {
       <div className="app-frame">
         <header className="topbar" style={{ justifyContent: "space-between" }}>
           <div className="row" style={{ gap: 12 }}>
-            <Link to="/" className="brand">
-              <img src="/logo.svg" alt="" width={24} height={24} />
-              Model Shelf
-            </Link>
+            <Brand />
             <span className="muted">/ Missing models</span>
           </div>
           <div className="row">

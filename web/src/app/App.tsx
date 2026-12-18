@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import { ApiClientProvider } from "../api/context";
+import { AppFooter } from "../ui/Brand";
 import { AppRoutes } from "./routes";
 
 const queryClient = new QueryClient({
@@ -18,6 +19,7 @@ export function App() {
       <ApiClientProvider>
         <BrowserRouter>
           <AppRoutes />
+          <AppFooter />
         </BrowserRouter>
       </ApiClientProvider>
     </QueryClientProvider>

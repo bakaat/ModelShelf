@@ -9,6 +9,8 @@
   --line: #d5dde1;
   --accent: #0f7c86;
   --accent-soft: #d7eef0;
+  /* "Shelf" in the logo; darker than the artwork's #149CC0 for 4.5:1 text contrast. */
+  --brand: #0b7590;
   --ok: #2f7d3b;
   --ok-soft: #dcefdf;
   --warn: #a35a00;
@@ -31,6 +33,7 @@
     --line: #2e393e;
     --accent: #4fc3cc;
     --accent-soft: #16383b;
+  --brand: #72dcf3;
     --ok: #7fcf8a;
     --ok-soft: #1d3322;
     --warn: #f0b35c;
@@ -51,6 +54,7 @@
   --line: #2e393e;
   --accent: #4fc3cc;
   --accent-soft: #16383b;
+  --brand: #72dcf3;
   --ok: #7fcf8a;
   --ok-soft: #1d3322;
   --warn: #f0b35c;
@@ -287,7 +291,7 @@ select.input {
 }
 
 .brand {
-  font: 700 17px var(--f-display);
+  font: 700 18px var(--f-display);
   letter-spacing: -0.01em;
   color: inherit;
   text-decoration: none;
@@ -295,6 +299,29 @@ select.input {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.brand-accent {
+  color: var(--brand);
+}
+
+.brand-small {
+  font-size: 13px;
+  gap: 6px;
+  margin-right: 0;
+}
+
+.app-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 14px;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 4px 16px 24px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .search {
