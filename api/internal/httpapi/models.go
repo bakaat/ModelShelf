@@ -23,6 +23,7 @@ func registerCatalogue(mux *http.ServeMux, s *server) {
 	mux.HandleFunc("PUT /api/models/{id}/printed", s.needDB(s.putPrinted))
 	mux.HandleFunc("DELETE /api/models/{id}/printed", s.needDB(s.deletePrinted))
 	mux.HandleFunc("PUT /api/models/{id}/tags", s.needDB(s.putTags))
+	mux.HandleFunc("PUT /api/models/{id}/cover", s.needDB(s.putCover))
 	mux.HandleFunc("GET /api/folders", s.needDB(s.listFolders))
 	mux.HandleFunc("GET /api/tags", s.needDB(s.listTags))
 }
@@ -418,6 +419,39 @@ func (s *server) putTags(w http.ResponseWriter, r *http.Request) {
 		out = []string{}
 	}
 	writeJSON(w, http.StatusOK, map[string][]string{"tags": out})
+}
+
+// putCover pins {"file_id": N}, an image of the model, as its cover. Only the
+// database changes.
+func (s *server) putCover(w http.ResponseWriter, r *http.Request) {
+	if !allow(w, r, auth.ModelWrite, nil) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		FileID *int64 `json:"file_id"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if body.FileID == nil || *body.FileID <= 0 {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "file_id must be a positive integer")
+		return
+	}
+	err := s.Store.SetCover(r.Context(), id, *body.FileID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, codeNotFound, "Model not found")
+	case errors.Is(err, store.ErrNotCoverImage):
+		writeError(w, http.StatusBadRequest, codeBadRequest, "The cover must be an image of this model")
+	case err != nil:
+		s.internalError(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (s *server) listTags(w http.ResponseWriter, r *http.Request) {
