@@ -79,7 +79,10 @@ jobs:
 
   # Builds both images for both arches on every run (no push) and smoke-tests
   # them, so a broken Dockerfile never reaches the publish job.
+  # Images are built and smoke-tested only once the gates pass, then
+  # published by the publish job: gates -> images -> publish.
   images:
+    needs: [gates]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
