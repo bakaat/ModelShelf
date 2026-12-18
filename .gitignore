@@ -10,3 +10,6 @@ deploy/appdata/
 
 # Private project docs (sessions, todo, specs): local only, never delete
 /docs/
+
+# Personal devbox manifest: local only
+/.devbox.toml
