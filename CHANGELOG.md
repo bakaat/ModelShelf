@@ -4,6 +4,51 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] — Unreleased
+
+Maintenance release: no changes to features or the database.
+
+### Added
+
+- GitHub Releases from tags. Pushing `vX.Y.Z` checks the tag against
+  `web/package.json` and a dated CHANGELOG entry, publishes the images, and
+  creates the release with the CHANGELOG entry as its notes. See
+  "Releasing" in the README.
+- `scripts/check-version.sh`, run by `make gates`: `web/package.json` must
+  match the top CHANGELOG entry.
+- `make tools` installs gosec and govulncheck at the versions CI uses.
+- Dependabot opens weekly grouped update PRs for GitHub Actions, npm, Go
+  modules, Dockerfiles and compose images.
+
+### Changed
+
+- Go 1.27 everywhere. `go.mod` pins the 1.27.5 toolchain, and CI reads it
+  from there.
+- Images: alpine 3.25 (api), Node 26 LTS for the web build, nginx 1.30
+  (web).
+- Every web dependency is on its current major: vite 8, vitest 5, eslint 10,
+  TypeScript 6.0 (7 waits for typescript-eslint support), three 0.187,
+  jsdom 31, React Testing Library and jest-dom 8. Code flagged by the React
+  Compiler lint rules was reworked to avoid syncing state in effects.
+- CI publishes images only after the gates and the image builds pass;
+  `images.yml` is folded into `ci.yml`. Image builds share a build cache.
+- Every GitHub Action is on its latest major and pinned by commit SHA.
+- Development: the test database runs as a `postgres:19-alpine` container,
+  the same image CI uses. Agent instructions live in `AGENTS.md`, which
+  `CLAUDE.md` and `GEMINI.md` import.
+
+### Removed
+
+- `.devbox.toml` is no longer tracked (personal manifest).
+
+### Security
+
+- `make gates` runs `npm audit --omit=dev`. Go dependencies were already
+  checked by govulncheck.
+- Updating to vitest 5 clears the dev-only audit findings in vitest 3: the
+  tinypool prototype-pollution RCE gadget and the @vitest/mocker path
+  traversal.
+
 ## [0.2.0] — Unreleased
 
 ### Added
@@ -32,14 +77,6 @@ All notable changes to Model Shelf are listed here. The format follows
 - PostgreSQL 19 replaces 16 in compose, the Unraid instructions and CI. The
   compose volume now mounts `/var/lib/postgresql`: Postgres 18+ images keep
   data in a per-major subfolder.
-- Toolchain and dependencies brought up to date: Go 1.27 (`go.mod` now pins
-  the toolchain CI uses), Node 26 LTS for the web build, alpine 3.25 and
-  nginx 1.30 base images, and current majors of every web dependency (vite 8,
-  vitest 5, eslint 10, TypeScript 6.0, three 0.187).
-- CI publishes images only after the gates and image builds pass. A `v*` tag
-  is checked against `web/package.json` and the CHANGELOG, then creates the
-  GitHub Release. Actions are pinned by commit, and Dependabot proposes
-  weekly updates.
 
 ### Upgrading from 0.1
 
@@ -105,5 +142,6 @@ libraries on a NAS or local disk.
   so the UI can explain them.
 - `DB_PASSWORD` is redacted from connection errors.
 
-[0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...HEAD
+[0.2.1]: https://github.com/bakaat/ModelShelf/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bakaat/ModelShelf/releases/tag/v0.1.0
