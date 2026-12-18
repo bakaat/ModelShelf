@@ -8,9 +8,25 @@ All notable changes to Model Shelf are listed here. The format follows
 
 ### Added
 
+- **Choose the cover.** A star button on the image shown in the preview box
+  sets it as the model's cover (`PUT /api/models/{id}/cover`); the current
+  cover shows a filled star. Rescans keep your choice while the image
+  exists, and migrating a renamed folder carries it over. The preview box
+  now lists videos, then the cover, then the other images.
 - Model Shelf is licensed under the [MIT License](LICENSE). `web/package.json`
   and both images (`org.opencontainers.image.licenses`) say so, and the images
   link back to the repository (`org.opencontainers.image.source`).
+
+### Changed
+
+- Every page's top bar has the same height. The sort menu's arrow sits next
+  to its text. The sidebar's Printed and Status filters span the sidebar and
+  stay on one line.
+
+### Upgrading from 0.2
+
+- Database migration `0003` adds `models.cover_pinned`. Covers chosen
+  automatically stay as they are until you pick one.
 
 ## [0.2.0] — 2026-12-18
 

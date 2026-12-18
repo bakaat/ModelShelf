@@ -7,7 +7,7 @@ Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ m
 - **Strictly read-only on your model folders:** Model Shelf never modifies, renames, or deletes anything under your libraries or `MOUNT_BASE`. Only `DATA_PATH` (thumbnail cache) is writable.
 - **No path exposure:** Files are addressed by database ID only; symlinks are never followed.
 - **Browser-friendly 3D preview & downloads:** Lazy-loaded Three.js STL/OBJ preview (with a configurable size guard), HTTP `Range` support, and streaming uncompressed `.zip` download of whole model folders.
-- **Media preview:** The details page plays `.mp4`, `.m4v`, `.webm` and `.mov` videos next to the model's images (videos first, then images). Videos stream with `Range` requests and are never thumbnailed.
+- **Media preview:** The details page plays `.mp4`, `.m4v`, `.webm` and `.mov` videos next to the model's images (videos first, then the cover, then the other images). Videos stream with `Range` requests and are never thumbnailed. The star on an image makes it the model's cover; rescans keep that choice.
 - **Folder browser:** The Files section opens on the model root and lists its files and subfolders; click a subfolder to open it, **Up** to go back. **Download current folder** zips the files in view, **Download all files** zips every model file. Zips and the list leave out images and videos, which appear in the preview box.
 - **Move & rename recovery:** Missing folders are detected on scan, matched by file fingerprint, and can migrate their tags, printed history, and custom display names onto the renamed folder.
 
