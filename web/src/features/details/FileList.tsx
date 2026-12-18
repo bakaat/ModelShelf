@@ -73,11 +73,15 @@ function FileRow({
   );
 }
 
-/** A zip link, or a disabled button when there is nothing to zip. */
+/**
+ * A zip link, or a button marked aria-disabled when there is nothing to zip.
+ * aria-disabled (not disabled) keeps it focusable, so keyboard and
+ * screen-reader users still reach the reason.
+ */
 function ZipLink({ href, label, title, primary }: { href: string | null; label: string; title?: string; primary?: boolean }) {
   if (href === null) {
     return (
-      <button type="button" disabled title={title ?? "No model files here"}>
+      <button type="button" aria-disabled="true" title="No model files here">
         {label}
       </button>
     );
@@ -122,22 +126,31 @@ export function FileList({
         </div>
       </div>
 
-      {!inRoot && (
-        <div className="row">
-          <span className="mono" style={{ fontSize: 12.5 }}>
-            /{folder}
-          </span>
-          <button type="button" onClick={() => setFolder(parentFolder(folder))}>
+      <div className="row">
+        <span role="status" className="mono" style={{ fontSize: 12.5 }}>
+          <span className="sr-only">Current folder: </span>/{folder}
+        </span>
+        {!inRoot && (
+          <button
+            type="button"
+            aria-label={parentFolder(folder) === "" ? "Up to model root" : `Up to /${parentFolder(folder)}`}
+            onClick={() => setFolder(parentFolder(folder))}
+          >
             Up
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {(view.folders.length > 0 || view.files.length > 0) && (
         <div className="files">
           {view.folders.map((d) => (
             <div key={d.path} className="file-row folder-row">
-              <button type="button" className="folder-name" onClick={() => setFolder(d.path)}>
+              <button
+                type="button"
+                className="folder-name"
+                aria-label={`Open folder ${d.name}`}
+                onClick={() => setFolder(d.path)}
+              >
                 {d.name}
               </button>
               <span className="sz">

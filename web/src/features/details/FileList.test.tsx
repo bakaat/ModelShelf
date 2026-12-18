@@ -120,34 +120,35 @@ describe("FileList", () => {
     expect(screen.queryByText("wing.stl")).toBeNull();
     expect(screen.queryByText("cover.png")).toBeNull();
     expect(screen.queryByText("clip.mp4")).toBeNull();
-    expect(screen.queryByRole("button", { name: "renders" })).toBeNull();
-    const parts = screen.getByRole("button", { name: "parts" }).closest(".file-row") as HTMLElement;
+    expect(screen.queryByRole("button", { name: "Open folder renders" })).toBeNull();
+    const parts = screen.getByRole("button", { name: "Open folder parts" }).closest(".file-row") as HTMLElement;
     expect(within(parts).getByText(/2 files/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dräche #1" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Up" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open folder Dräche #1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Up/ })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Current folder: /");
   });
 
   it("opens a subfolder without preview, zips it, and goes back up", async () => {
     const user = userEvent.setup();
     render(renderList(tree));
-    await user.click(screen.getByRole("button", { name: "parts" }));
+    await user.click(screen.getByRole("button", { name: "Open folder parts" }));
 
     const row = screen.getByText("wing.stl").closest(".file-row") as HTMLElement;
     expect(within(row).getByRole("link", { name: "Download" })).toHaveAttribute("href", "https://api.lan/api/files/2");
     expect(within(row).queryByRole("button", { name: /Preview/ })).toBeNull();
-    expect(screen.getByText("/parts")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Current folder: /parts");
     expect(folderLink().getAttribute("href")).toMatch(/\/api\/models\/42\/download\?folder=parts$/);
     expect(screen.getByRole("link", { name: "Download all files" })).toHaveAttribute(
       "href",
       "https://api.lan/api/models/42/download",
     );
 
-    await user.click(screen.getByRole("button", { name: "inner" }));
+    await user.click(screen.getByRole("button", { name: "Open folder inner" }));
     expect(screen.getByText("tail.stl")).toBeInTheDocument();
     expect(folderLink().getAttribute("href")).toMatch(/folder=parts%2Finner$/);
 
-    await user.click(screen.getByRole("button", { name: "Up" }));
-    await user.click(screen.getByRole("button", { name: "Up" }));
+    await user.click(screen.getByRole("button", { name: "Up to /parts" }));
+    await user.click(screen.getByRole("button", { name: "Up to model root" }));
     expect(screen.getByText("a.stl")).toBeInTheDocument();
     expect(folderLink().getAttribute("href")).toMatch(/\?folder=\.$/);
   });
@@ -155,28 +156,35 @@ describe("FileList", () => {
   it("URL-encodes folder names", async () => {
     const user = userEvent.setup();
     render(renderList(tree));
-    await user.click(screen.getByRole("button", { name: "Dräche #1" }));
+    await user.click(screen.getByRole("button", { name: "Open folder Dräche #1" }));
     expect(folderLink().getAttribute("href")).toContain("folder=Dr%C3%A4che+%231");
   });
 
   it("disables Download current folder when the view has no model files", async () => {
     const user = userEvent.setup();
     render(renderList([v(1, "a.stl", "model"), v(2, "deep/a/b.stl", "model")]));
-    await user.click(screen.getByRole("button", { name: "deep" }));
+    await user.click(screen.getByRole("button", { name: "Open folder deep" }));
     expect(screen.queryByRole("link", { name: "Download current folder" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Download current folder" })).toBeDisabled();
+    const btn = screen.getByRole("button", { name: "Download current folder" });
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).not.toBeDisabled(); // stays focusable so the hint is reachable
+    expect(btn).toHaveAccessibleDescription("No model files here");
+    btn.focus();
+    expect(btn).toHaveFocus();
   });
 
   it("disables Download all files when the model has only media", () => {
     render(renderList([v(1, "cover.png", "image")]));
     expect(screen.queryByRole("link", { name: "Download all files" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Download all files" })).toBeDisabled();
+    const btn = screen.getByRole("button", { name: "Download all files" });
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAccessibleDescription("No model files here");
   });
 
   it("starts at the root again for another model", async () => {
     const user = userEvent.setup();
     const { rerender } = render(renderList(tree, 1));
-    await user.click(screen.getByRole("button", { name: "parts" }));
+    await user.click(screen.getByRole("button", { name: "Open folder parts" }));
     expect(screen.getByText("wing.stl")).toBeInTheDocument();
     rerender(renderList(tree, 2));
     expect(screen.getByText("a.stl")).toBeInTheDocument();
