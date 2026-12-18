@@ -4,6 +4,8 @@
   --sunk: #e8ecee;
   --fg: #1b2328;
   --muted: #5d6b73;
+  /* --muted chevron for select.input (data URIs can't use CSS variables). */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235d6b73' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --line: #d5dde1;
   --accent: #0f7c86;
   --accent-soft: #d7eef0;
@@ -25,6 +27,7 @@
     --sunk: #232c30;
     --fg: #e4eaec;
     --muted: #94a3aa;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --line: #2e393e;
     --accent: #4fc3cc;
     --accent-soft: #16383b;
@@ -44,6 +47,7 @@
   --sunk: #232c30;
   --fg: #e4eaec;
   --muted: #94a3aa;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --line: #2e393e;
   --accent: #4fc3cc;
   --accent-soft: #16383b;
@@ -143,7 +147,7 @@ textarea:focus-visible {
 select.input {
   appearance: none;
   padding-right: 26px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: var(--chevron);
   background-repeat: no-repeat;
   background-position: right 10px center;
 }

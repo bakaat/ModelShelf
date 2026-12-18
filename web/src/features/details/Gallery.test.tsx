@@ -88,6 +88,23 @@ describe("Gallery", () => {
       expect(JSON.parse(init.body as string)).toEqual({ file_id: 20 });
     });
 
+    it("says so when the cover can't be set", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ error: { code: "internal", message: "Something went wrong" } }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderGallery(media, 21);
+      await user.click(screen.getByRole("button", { name: "Image a.png" }));
+      await user.click(screen.getByRole("button", { name: "Set image as model cover" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn't set the cover/);
+    });
+
     it("has no cover button on a video", async () => {
       const user = userEvent.setup();
       renderGallery(media, 21);

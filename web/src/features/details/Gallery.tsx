@@ -119,6 +119,11 @@ export function Gallery({
             </button>
           ))}
       </div>
+      {setCover.isError && (
+        <div className="alert-error" role="alert">
+          Couldn&apos;t set the cover: {setCover.error.message}
+        </div>
+      )}
       {media.length > 1 && (
         <div className="strip" role="group" aria-label="Model media">
           {media.map((m) => {

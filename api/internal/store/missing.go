@@ -194,7 +194,7 @@ func (s *Store) Migrate(ctx context.Context, missingID, targetID int64) error {
 		`update models t set cover_file_id = tf.id, cover_pinned = true
 			from models src join files sf on sf.id = src.cover_file_id
 			join files tf on tf.model_id = $2 and tf.rel_path = sf.rel_path and tf.kind = 'image'
-			where src.id = $1 and src.cover_pinned and t.id = $2`,
+			where src.id = $1 and src.cover_pinned and t.id = $2 and not t.cover_pinned`,
 	} {
 		if _, err := tx.Exec(ctx, q, missingID, targetID); err != nil {
 			return err

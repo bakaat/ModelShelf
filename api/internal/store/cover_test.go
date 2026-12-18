@@ -127,3 +127,25 @@ func TestMigrateCarriesPinnedCover(t *testing.T) {
 		t.Fatalf("target cover = %v pinned=%v, want %d pinned", got, pinned, want)
 	}
 }
+
+func TestMigrateKeepsTargetsOwnPinnedCover(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	missing, target := migratePair(t, s)
+	src := addFile(t, s, missing, "a.png", "image", 1)
+	addFile(t, s, target, "a.png", "image", 1)
+	own := addFile(t, s, target, "b.png", "image", 1)
+	exec(t, s, `update models set cover_file_id = $2, cover_pinned = true where id = $1`, missing, src)
+	exec(t, s, `update models set cover_file_id = $2, cover_pinned = true where id = $1`, target, own)
+
+	if err := s.Migrate(ctx, missing, target); err != nil {
+		t.Fatal(err)
+	}
+	var got int64
+	if err := s.Pool.QueryRow(ctx, `select cover_file_id from models where id = $1`, target).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != own {
+		t.Fatalf("target cover = %d, want its own pin %d", got, own)
+	}
+}
