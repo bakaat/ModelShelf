@@ -4,12 +4,22 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.1] — Unreleased
-
-Maintenance release: no changes to features or the database.
+## [0.2.0] — Unreleased
 
 ### Added
 
+- **Video playback in the preview box.** `.mp4`, `.m4v`, `.webm` and `.mov`
+  files are a new `video` file kind. They are served inline with `video/*`
+  content types and `Range` support, so seeking works without downloading the
+  whole file. The details page lists videos first, then images, each in
+  natural path order (`img2` before `img10`). It opens on the cover image.
+  Videos load metadata only until played. A video the browser can't decode
+  shows a message and a Download link.
+- **Variants in the Files section.** Each first-level subfolder of a model
+  (for example `supported/`, `unsupported/` or `option 2/`) is listed as its
+  own variant, with a file count and total size. Files in the model root come
+  first, with no heading. If only one group is left, the list looks as it did
+  in v0.1.
 - GitHub Releases from tags. Pushing `vX.Y.Z` checks the tag against
   `web/package.json` and a dated CHANGELOG entry, publishes the images, and
   creates the release with the CHANGELOG entry as its notes. See
@@ -22,6 +32,15 @@ Maintenance release: no changes to features or the database.
 
 ### Changed
 
+- The Files section leaves out images and videos, which are shown in the
+  preview box. `Files (N)` counts the listed files only. The size line and
+  **Download all (.zip)** still cover every file.
+- Database migration `0002` widens the file-kind check to include `video`
+  and re-classifies existing video files. A v0.1 database picks them up on
+  upgrade, without a rescan.
+- PostgreSQL 19 replaces 16 in compose, the Unraid instructions and CI. The
+  compose volume now mounts `/var/lib/postgresql`: Postgres 18+ images keep
+  data in a per-major subfolder.
 - Go 1.27 everywhere. `go.mod` pins the 1.27.5 toolchain, and CI reads it
   from there.
 - Images: alpine 3.25 (api), Node 26 LTS for the web build, nginx 1.30
@@ -48,35 +67,6 @@ Maintenance release: no changes to features or the database.
 - Updating to vitest 5 clears the dev-only audit findings in vitest 3: the
   tinypool prototype-pollution RCE gadget and the @vitest/mocker path
   traversal.
-
-## [0.2.0] — Unreleased
-
-### Added
-
-- **Video playback in the preview box.** `.mp4`, `.m4v`, `.webm` and `.mov`
-  files are a new `video` file kind. They are served inline with `video/*`
-  content types and `Range` support, so seeking works without downloading the
-  whole file. The details page lists videos first, then images, each in
-  natural path order (`img2` before `img10`). It opens on the cover image.
-  Videos load metadata only until played. A video the browser can't decode
-  shows a message and a Download link.
-- **Variants in the Files section.** Each first-level subfolder of a model
-  (for example `supported/`, `unsupported/` or `option 2/`) is listed as its
-  own variant, with a file count and total size. Files in the model root come
-  first, with no heading. If only one group is left, the list looks as it did
-  in v0.1.
-
-### Changed
-
-- The Files section leaves out images and videos, which are shown in the
-  preview box. `Files (N)` counts the listed files only. The size line and
-  **Download all (.zip)** still cover every file.
-- Database migration `0002` widens the file-kind check to include `video`
-  and re-classifies existing video files. A v0.1 database picks them up on
-  upgrade, without a rescan.
-- PostgreSQL 19 replaces 16 in compose, the Unraid instructions and CI. The
-  compose volume now mounts `/var/lib/postgresql`: Postgres 18+ images keep
-  data in a per-major subfolder.
 
 ### Upgrading from 0.1
 
@@ -142,6 +132,5 @@ libraries on a NAS or local disk.
   so the UI can explain them.
 - `DB_PASSWORD` is redacted from connection errors.
 
-[0.2.1]: https://github.com/bakaat/ModelShelf/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...v0.2.0
+[0.2.0]: https://github.com/bakaat/ModelShelf/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/bakaat/ModelShelf/releases/tag/v0.1.0
