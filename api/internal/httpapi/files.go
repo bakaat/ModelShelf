@@ -205,6 +205,13 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	q := r.URL.Query()
+	scoped := q.Has("folder")
+	folder := q.Get("folder")
+	if scoped && !validZipFolder(folder) {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "folder must be . or a folder of the model")
+		return
+	}
 	d, err := s.Store.GetModel(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "Model not found")
@@ -212,6 +219,12 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.internalError(w, r, err)
+		return
+	}
+	// folder is matched against the model's own DB rows only; it is never
+	// resolved on disk. An unknown folder looks exactly like an unknown model.
+	if scoped && !modelFolders(d.Files)[folder] {
+		writeError(w, http.StatusNotFound, codeNotFound, "Model not found")
 		return
 	}
 	dir, err := fsafe.OpenDir(d.LibraryPath, d.RelPath)
@@ -225,20 +238,24 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer dir.Close()
 
-	zipBase := sanitizeDownloadName(d.Name) + ".zip"
+	zipName := d.Name
+	if scoped && folder != "." {
+		zipName += " - " + folder
+	}
+	zipBase := sanitizeDownloadName(zipName) + ".zip"
 	setFileSafetyHeaders(w)
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", contentDisposition("archive", zipBase, false))
 
 	zw := zip.NewWriter(w)
 	ctx := r.Context()
-	for _, f := range d.Files {
+	for _, entry := range zipSelection(d.Files, folder, scoped) {
 		if ctx.Err() != nil {
 			return
 		}
-		rel := cleanZipRel(f.RelPath)
-		if rel == "" {
-			s.Log.Warn("download zip: skipping unsafe path", "model_id", id, "file", f.RelPath)
+		rel, name := cleanZipRel(entry.rel), cleanZipRel(entry.name)
+		if rel == "" || name == "" {
+			s.Log.Warn("download zip: skipping unsafe path", "model_id", id, "file", entry.rel)
 			continue
 		}
 		// The 200 is already sent, so a file that cannot be opened (gone,
@@ -248,7 +265,7 @@ func (s *server) downloadModel(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("download zip: skipping file", "model_id", id, "file", rel, "err", err)
 			continue
 		}
-		err = writeZipEntry(ctx, zw, rel, file, stat)
+		err = writeZipEntry(ctx, zw, name, file, stat)
 		_ = file.Close()
 		if err != nil {
 			if ctx.Err() == nil {
@@ -277,6 +294,63 @@ func sanitizeDownloadName(name string) string {
 	out := strings.TrimSpace(b.String())
 	if out == "" || out == "." || out == ".." {
 		return "model"
+	}
+	return out
+}
+
+// validZipFolder reports whether folder is "." or a clean slash-separated
+// relative path: no empty, "." or ".." segment, no backslash or control
+// character. Anything else (leading or trailing "/", "//", "./x", "../x")
+// is rejected before it is compared with the model's folders.
+func validZipFolder(folder string) bool {
+	if folder == "." {
+		return true
+	}
+	for _, r := range folder {
+		if r == '\\' || r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for _, seg := range strings.Split(folder, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// modelFolders returns "." plus every folder that holds a file of the model,
+// with all their ancestors, as slash-separated paths relative to the model.
+func modelFolders(files []store.FileInfo) map[string]bool {
+	folders := map[string]bool{".": true}
+	for _, f := range files {
+		for dir := path.Dir(f.RelPath); dir != "." && dir != "/" && !folders[dir]; dir = path.Dir(dir) {
+			folders[dir] = true
+		}
+	}
+	return folders
+}
+
+type zipEntry struct {
+	rel  string // relative to the model dir, used to open the file
+	name string // entry name inside the zip
+}
+
+// zipSelection lists the files a zip contains: never images or videos.
+// Unscoped, every other file with its model-relative name; scoped, only the
+// files directly in folder, named by their base name.
+func zipSelection(files []store.FileInfo, folder string, scoped bool) []zipEntry {
+	var out []zipEntry
+	for _, f := range files {
+		if f.Kind == "image" || f.Kind == "video" {
+			continue
+		}
+		switch {
+		case !scoped:
+			out = append(out, zipEntry{rel: f.RelPath, name: f.RelPath})
+		case path.Dir(f.RelPath) == folder:
+			out = append(out, zipEntry{rel: f.RelPath, name: path.Base(f.RelPath)})
+		}
 	}
 	return out
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -220,6 +221,8 @@ func TestDownloadAllZip(t *testing.T) {
 		"dragon.stl":         "solid dragon",
 		"parts/wing.stl":     "solid wing",
 		"images/render.png":  "png",
+		"video/clip.mp4":     "mp4",
+		"parts/gone.stl":     "gone",
 		"Dräche #1 100%.stl": "unicode",
 	}
 	for rel, body := range files {
@@ -229,10 +232,10 @@ func TestDownloadAllZip(t *testing.T) {
 	e.scan(t)
 	id := e.modelID(t, "Dragon")
 	// A file that vanished after the scan is skipped; the zip still completes.
-	if err := os.Remove(filepath.Join(e.base, "prints/Dragon/images/render.png")); err != nil {
+	if err := os.Remove(filepath.Join(e.base, "prints/Dragon/parts/gone.stl")); err != nil {
 		t.Fatal(err)
 	}
-	delete(files, "images/render.png")
+	delete(files, "parts/gone.stl")
 
 	rec := e.do(t, "GET", fmt.Sprintf("/api/models/%d/download", id), nil)
 	wantStatus(t, rec, http.StatusOK, "")
@@ -504,4 +507,97 @@ func TestThumbDBErrorIs500(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantStatus(t, e.do(t, "GET", fmt.Sprintf("/api/files/%d/thumb", fid), nil), http.StatusInternalServerError, "internal")
+}
+
+// zipEntries returns the sorted entry names of a zip response body.
+func zipEntries(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	body := rec.Body.Bytes()
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// folderFixture is a Dragon model with nested folders and media, plus a
+// second model Other with a folder of its own.
+func folderFixture(t *testing.T) (*testEnv, int64) {
+	t.Helper()
+	e := newEnv(t, nil)
+	for _, rel := range []string{
+		"Dragon/dragon.stl", "Dragon/cover.png", "Dragon/parts/wing.stl",
+		"Dragon/parts/readme.txt", "Dragon/parts/inner/tail.stl",
+		"Dragon/parts/photo.jpg", "Dragon/Dräche #1 100%/x.stl",
+		"Other/other.stl", "Other/secret/s.stl",
+	} {
+		e.writeFile(t, "prints/"+rel, []byte(rel))
+	}
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	return e, e.modelID(t, "Dragon")
+}
+
+func folderURL(id int64, folder string) string {
+	return fmt.Sprintf("/api/models/%d/download?%s", id, url.Values{"folder": {folder}}.Encode())
+}
+
+func TestDownloadFolderZip(t *testing.T) {
+	e, id := folderFixture(t)
+	for _, tc := range []struct {
+		folder, filename string
+		want             []string
+	}{
+		{".", "Dragon.zip", []string{"dragon.stl"}},
+		{"parts", "Dragon - parts.zip", []string{"readme.txt", "wing.stl"}},
+		{"parts/inner", "Dragon - parts_inner.zip", []string{"tail.stl"}},
+		{"Dräche #1 100%", "", []string{"x.stl"}},
+	} {
+		rec := e.do(t, "GET", folderURL(id, tc.folder), nil)
+		wantStatus(t, rec, http.StatusOK, "")
+		if got := zipEntries(t, rec); fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("folder %q: entries %q, want %q", tc.folder, got, tc.want)
+		}
+		cd := rec.Header().Get("Content-Disposition")
+		if tc.filename != "" && cd != fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, tc.filename, url.PathEscape(tc.filename)) {
+			t.Errorf("folder %q: Content-Disposition %s", tc.folder, cd)
+		}
+	}
+}
+
+func TestDownloadFolderRejectsBadPaths(t *testing.T) {
+	e, id := folderFixture(t)
+	for _, v := range []string{
+		"", "/", "/parts", "/etc", "../x", "..", "./parts", "parts/.", "parts/",
+		"parts//inner", "a/../parts", `parts\inner`, "pa\x00rts", "pa\nrts",
+	} {
+		rec := e.do(t, "GET", folderURL(id, v), nil)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("folder %q: status %d, want 400", v, rec.Code)
+		}
+	}
+	for _, raw := range []string{"folder=%2e%2e%2fx", "folder=%2Fparts", "folder=.%2Fparts"} {
+		rec := e.do(t, "GET", fmt.Sprintf("/api/models/%d/download?%s", id, raw), nil)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", raw, rec.Code)
+		}
+	}
+}
+
+func TestDownloadFolderAllowlist(t *testing.T) {
+	e, id := folderFixture(t)
+	unknown := e.do(t, "GET", "/api/models/9999/download", nil)
+	wantStatus(t, unknown, http.StatusNotFound, "not_found")
+	for _, v := range []string{"images", "Parts", "parts/wing.stl", "secret", "parts/inner/deeper"} {
+		rec := e.do(t, "GET", folderURL(id, v), nil)
+		wantStatus(t, rec, http.StatusNotFound, "not_found")
+		if rec.Body.String() != unknown.Body.String() {
+			t.Errorf("folder %q: body %q, want %q", v, rec.Body.String(), unknown.Body.String())
+		}
+	}
 }
