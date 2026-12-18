@@ -226,9 +226,10 @@ EP conformance review, and Ship/close reconciliation.
 
 | Action  | Command                                          |
 |---------|--------------------------------------------------|
-| Setup   | Test DB in a container matching CI: `docker run -d --name modelshelf-testdb -p 127.0.0.1:5432:5432 -e POSTGRES_USER=modelshelf -e POSTGRES_PASSWORD=modelshelf -e POSTGRES_DB=modelshelf_test postgres:19-alpine` (later: `docker start modelshelf-testdb`); `cd web && npm ci` |
+| Setup   | Test DB in a container matching CI: `docker run -d --name modelshelf-testdb -p 127.0.0.1:5432:5432 -e POSTGRES_USER=modelshelf -e POSTGRES_PASSWORD=modelshelf -e POSTGRES_DB=modelshelf_test postgres:19-alpine` (later: `docker start modelshelf-testdb`); `make tools`; `cd web && npm ci` |
 | Tests   | `make test-api test-web`                         |
 | Gates   | `make gates`                                     |
+| Release | README "Releasing": tag `vX.Y.Z` = `web/package.json` = top CHANGELOG entry (`scripts/check-version.sh`) |
 
 Spec and plans: `docs/superpowers/specs/`, v1
 `docs/superpowers/plans/2026-12-13-model-shelf.md`, v0.2

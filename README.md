@@ -134,7 +134,7 @@ Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/
 
 ## Development
 
-Requires Go 1.27+, Node 24+, Docker (for the test database), `gosec`, and `govulncheck`.
+Requires Go 1.27+, Node 26+ and Docker (for the test database).
 
 ```bash
 # Test database, same image as CI (database tests are skipped without TEST_DATABASE_URL;
@@ -143,10 +143,22 @@ docker run -d --name modelshelf-testdb -p 127.0.0.1:5432:5432 \
   -e POSTGRES_USER=modelshelf -e POSTGRES_PASSWORD=modelshelf -e POSTGRES_DB=modelshelf_test \
   postgres:19-alpine
 cd web && npm ci && cd ..
+make tools   # gosec and govulncheck, at the versions CI uses
 
-# Run all checks (go vet, gosec, govulncheck, tsc, eslint, Go tests, Vitest)
+# Run all checks (version check, gofmt, go vet, gosec, govulncheck, tsc, eslint,
+# npm audit, Go tests, Vitest)
 make gates
 
 # Build production web bundle
 cd web && npm run build
 ```
+
+## Releasing
+
+The git tag `vX.Y.Z` (Semantic Versioning) is the release version. `web/package.json` and the top `CHANGELOG.md` entry must carry the same number; `make gates` checks that they match.
+
+1. Set the version in `web/package.json` (`cd web && npm version X.Y.Z --no-git-tag-version`) and date the CHANGELOG entry: `## [X.Y.Z] — YYYY-MM-DD`.
+2. Commit, merge to `main`, then tag and push: `git tag -s vX.Y.Z && git push origin vX.Y.Z`.
+3. CI checks the tag against both files, runs the gates, publishes `ghcr.io/bakaat/modelshelf-{api,web}` as `X.Y.Z`, `X.Y` and `latest`, and creates the GitHub Release with the CHANGELOG entry as its notes.
+
+Start the next entry as `## [X.Y+1.0] — Unreleased` and bump `web/package.json` to match.

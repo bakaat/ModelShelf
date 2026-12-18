@@ -32,6 +32,14 @@ All notable changes to Model Shelf are listed here. The format follows
 - PostgreSQL 19 replaces 16 in compose, the Unraid instructions and CI. The
   compose volume now mounts `/var/lib/postgresql`: Postgres 18+ images keep
   data in a per-major subfolder.
+- Toolchain and dependencies brought up to date: Go 1.27 (`go.mod` now pins
+  the toolchain CI uses), Node 26 LTS for the web build, alpine 3.25 and
+  nginx 1.30 base images, and current majors of every web dependency (vite 8,
+  vitest 5, eslint 10, TypeScript 6.0, three 0.187).
+- CI publishes images only after the gates and image builds pass. A `v*` tag
+  is checked against `web/package.json` and the CHANGELOG, then creates the
+  GitHub Release. Actions are pinned by commit, and Dependabot proposes
+  weekly updates.
 
 ### Upgrading from 0.1
 
