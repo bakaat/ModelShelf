@@ -173,6 +173,19 @@ describe("FileList", () => {
     expect(btn).toHaveFocus();
   });
 
+  it("explains why a folder whose name has a backslash can't be zipped", async () => {
+    const user = userEvent.setup();
+    render(renderList([v(1, "a.stl", "model"), v(2, "win\\dir/x.stl", "model")]));
+    await user.click(screen.getByRole("button", { name: "Open folder win\\dir" }));
+    expect(screen.getByText("x.stl")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download current folder" })).toBeNull();
+    const btn = screen.getByRole("button", { name: "Download current folder" });
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAccessibleDescription(
+      "This folder can't be zipped: its path contains a backslash. Download its files one by one.",
+    );
+  });
+
   it("disables Download all files when the model has only media", () => {
     render(renderList([v(1, "cover.png", "image")]));
     expect(screen.queryByRole("link", { name: "Download all files" })).toBeNull();

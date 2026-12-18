@@ -78,10 +78,22 @@ function FileRow({
  * aria-disabled (not disabled) keeps it focusable, so keyboard and
  * screen-reader users still reach the reason.
  */
-function ZipLink({ href, label, title, primary }: { href: string | null; label: string; title?: string; primary?: boolean }) {
+function ZipLink({
+  href,
+  label,
+  title,
+  primary,
+  disabledReason = "No model files here",
+}: {
+  href: string | null;
+  label: string;
+  title?: string;
+  primary?: boolean;
+  disabledReason?: string;
+}) {
   if (href === null) {
     return (
-      <button type="button" aria-disabled="true" title="No model files here">
+      <button type="button" aria-disabled="true" title={disabledReason}>
         {label}
       </button>
     );
@@ -107,6 +119,8 @@ export function FileList({
   const inRoot = folder === "";
   const zipPath = `/api/models/${modelId}/download`;
   const hasModelFiles = files.some(isModelFile);
+  // The api refuses "\" in ?folder= (spec section 8), so say why instead of linking to a 400.
+  const hasBackslash = folder.includes("\\");
 
   return (
     <div className="stack" style={{ gap: 10 }}>
@@ -114,8 +128,17 @@ export function FileList({
         <h3 className="section-h">Files ({view.files.length})</h3>
         <div className="row">
           <ZipLink
-            href={view.files.length > 0 ? client.url(zipPath, { folder: inRoot ? "." : folder }) : null}
+            href={
+              view.files.length > 0 && !hasBackslash
+                ? client.url(zipPath, { folder: inRoot ? "." : folder })
+                : null
+            }
             label="Download current folder"
+            disabledReason={
+              hasBackslash
+                ? "This folder can't be zipped: its path contains a backslash. Download its files one by one."
+                : undefined
+            }
           />
           <ZipLink
             href={hasModelFiles ? client.url(zipPath) : null}
