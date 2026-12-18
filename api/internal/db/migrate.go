@@ -14,18 +14,29 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
+// newProvider builds the goose provider over the embedded migrations. The
+// returned closer releases the database/sql wrapper around the pool.
+func newProvider(pool *pgxpool.Pool) (*goose.Provider, func(), error) {
+	sub, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return nil, nil, err
+	}
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, sub)
+	if err != nil {
+		sqlDB.Close()
+		return nil, nil, fmt.Errorf("goose provider: %w", err)
+	}
+	return p, func() { sqlDB.Close() }, nil
+}
+
 // Migrate applies all pending migrations. Safe to call repeatedly.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	sub, err := fs.Sub(migrationsFS, "migrations")
+	p, closeDB, err := newProvider(pool)
 	if err != nil {
 		return err
 	}
-	sqlDB := stdlib.OpenDBFromPool(pool)
-	defer sqlDB.Close()
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, sub)
-	if err != nil {
-		return fmt.Errorf("goose provider: %w", err)
-	}
+	defer closeDB()
 	if _, err := p.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}

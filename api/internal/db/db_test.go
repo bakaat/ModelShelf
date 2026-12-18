@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"modelshelf/api/internal/db"
 	"modelshelf/api/internal/db/testdb"
@@ -104,5 +105,63 @@ func TestOpenParseErrorRedactsPassword(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Fatalf("db.Open error leaked password: %v", err)
+	}
+}
+
+func fileKinds(t *testing.T, pool *pgxpool.Pool) map[string]string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `select rel_path, kind from files`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var rel, kind string
+		if err := rows.Scan(&rel, &kind); err != nil {
+			t.Fatal(err)
+		}
+		out[rel] = kind
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestMigration0002VideoKind(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	if err := db.MigrateDownTo(ctx, pool, 1); err != nil {
+		t.Fatal(err)
+	}
+	var modelID int64
+	err := pool.QueryRow(ctx, `with r as (insert into library_roots (path) values ('/lib') returning id)
+		insert into models (root_id, rel_path, dir_name) select id, 'M', 'M' from r returning id`).Scan(&modelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `insert into files (model_id, rel_path, kind, size, mtime) values
+		($1, 'clip.MP4', 'other', 1, now()), ($1, 'a.stl', 'model', 1, now()), ($1, 'notes.txt', 'other', 1, now())`, modelID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	got := fileKinds(t, pool)
+	if got["clip.MP4"] != "video" || got["a.stl"] != "model" || got["notes.txt"] != "other" {
+		t.Fatalf("after up: %v", got)
+	}
+	if _, err := pool.Exec(ctx, `insert into files (model_id, rel_path, kind, size, mtime) values ($1, 'b.webm', 'video', 1, now())`, modelID); err != nil {
+		t.Fatalf("insert video after up: %v", err)
+	}
+
+	if err := db.MigrateDownTo(ctx, pool, 1); err != nil {
+		t.Fatal(err)
+	}
+	got = fileKinds(t, pool)
+	if got["clip.MP4"] != "other" || got["b.webm"] != "other" || got["a.stl"] != "model" {
+		t.Fatalf("after down: %v", got)
 	}
 }
