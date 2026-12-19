@@ -1,4 +1,5 @@
 import { Brand } from "../../ui/Brand";
+import { AccountControl } from "../auth/AccountControl";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../api/context";
@@ -78,6 +79,7 @@ export function SettingsPage() {
         <div className="row">
           <Link to="/">Catalogue</Link>
           <Link to="/missing">Missing</Link>
+          <AccountControl showSettings={false} />
         </div>
       </header>
 

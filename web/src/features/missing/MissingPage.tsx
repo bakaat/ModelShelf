@@ -1,4 +1,5 @@
 import { Brand } from "../../ui/Brand";
+import { AccountControl } from "../auth/AccountControl";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -223,9 +224,7 @@ export function MissingPage() {
             <Link to="/" style={{ fontSize: 13 }}>
               Catalogue
             </Link>
-            <Link to="/settings" style={{ fontSize: 13 }}>
-              Settings
-            </Link>
+            <AccountControl />
           </div>
         </header>
 

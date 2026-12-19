@@ -1,4 +1,5 @@
 import { Brand } from "../../ui/Brand";
+import { AccountControl } from "../auth/AccountControl";
 import {
   Component,
   Suspense,
@@ -203,9 +204,7 @@ export function DetailsPage({
             <Link to="/missing" style={{ fontSize: 13 }}>
               Missing
             </Link>
-            <Link to="/settings" style={{ fontSize: 13 }}>
-              Settings
-            </Link>
+            <AccountControl />
           </div>
         </header>
 

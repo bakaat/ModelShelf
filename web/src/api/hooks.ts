@@ -392,6 +392,7 @@ export function useLogin() {
   const client = useApiClient();
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ["login"],
     mutationFn: (body: { username: string; pin: string }) =>
       client.send<{ user: User }>("POST", "/api/session", body),
     onSuccess: () => invalidateAuthScoped(qc),
