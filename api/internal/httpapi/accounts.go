@@ -24,6 +24,11 @@ func registerAccounts(mux *http.ServeMux, s *server) {
 	mux.HandleFunc("DELETE /api/session", s.needDB(s.logout))
 	mux.HandleFunc("POST /api/signup", s.needDB(s.signup))
 	mux.HandleFunc("PATCH /api/me", s.needDB(s.patchMe))
+	mux.HandleFunc("GET /api/users", s.needDB(s.listUsers))
+	mux.HandleFunc("POST /api/users", s.needDB(s.createUser))
+	mux.HandleFunc("PATCH /api/users/{id}", s.needDB(s.patchUser))
+	mux.HandleFunc("GET /api/users/{id}/counts", s.needDB(s.userCounts))
+	mux.HandleFunc("DELETE /api/users/{id}", s.needDB(s.deleteUser))
 }
 
 // validateAccount checks the non-nil fields and writes a 400 for the first
@@ -189,4 +194,154 @@ func (s *server) patchMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+}
+
+func (s *server) listUsers(w http.ResponseWriter, r *http.Request) {
+	if !allow(w, r, auth.UsersRead, nil) {
+		return
+	}
+	users, err := s.Store.ListUsers(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+func (s *server) createUser(w http.ResponseWriter, r *http.Request) {
+	if !allow(w, r, auth.UsersWrite, nil) {
+		return
+	}
+	var body struct {
+		Username, Name, PIN string
+		IsAdmin             bool `json:"is_admin"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if !s.validateAccount(w, &body.Username, &body.Name, &body.PIN) {
+		return
+	}
+	hash, err := auth.HashPIN(body.PIN)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	u, err := s.Store.CreateUser(r.Context(), body.Username, body.Name, hash, body.IsAdmin)
+	if errors.Is(err, store.ErrUsernameTaken) {
+		writeError(w, http.StatusConflict, codeConflict, msgUsernameTake)
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"user": u})
+}
+
+// userOr404 loads the {id} user; on failure it writes the response.
+func (s *server) userOr404(w http.ResponseWriter, r *http.Request, id int64) (store.User, bool) {
+	u, err := s.Store.UserByID(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "User not found")
+		return u, false
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return u, false
+	}
+	return u, true
+}
+
+func (s *server) patchUser(w http.ResponseWriter, r *http.Request) {
+	if !allow(w, r, auth.UsersWrite, nil) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		IsAdmin *bool `json:"is_admin"`
+		PIN     *string
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if !s.validateAccount(w, nil, nil, body.PIN) {
+		return
+	}
+	target, ok := s.userOr404(w, r, id)
+	if !ok {
+		return
+	}
+	if target.IsOwner && body.IsAdmin != nil && !*body.IsAdmin {
+		writeError(w, http.StatusConflict, codeConflict, "The owner is always an admin")
+		return
+	}
+	patch := store.UserPatch{IsAdmin: body.IsAdmin}
+	if body.PIN != nil {
+		hash, err := auth.HashPIN(*body.PIN)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		patch.PINHash = &hash
+	}
+	u, err := s.Store.UpdateUser(r.Context(), id, patch)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "User not found")
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+}
+
+func (s *server) userCounts(w http.ResponseWriter, r *http.Request) {
+	if !allow(w, r, auth.UsersRead, nil) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if _, ok := s.userOr404(w, r, id); !ok {
+		return
+	}
+	n, err := s.Store.UserPrintCount(r.Context(), id)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"prints": n})
+}
+
+func (s *server) deleteUser(w http.ResponseWriter, r *http.Request) {
+	if !allow(w, r, auth.UsersWrite, nil) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	target, ok := s.userOr404(w, r, id)
+	if !ok {
+		return
+	}
+	if target.IsOwner {
+		writeError(w, http.StatusConflict, codeConflict, "The owner can't be deleted")
+		return
+	}
+	if auth.Current(r).ID == id {
+		writeError(w, http.StatusConflict, codeConflict, "You can't delete your own account")
+		return
+	}
+	if err := s.Store.DeleteUser(r.Context(), id); err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

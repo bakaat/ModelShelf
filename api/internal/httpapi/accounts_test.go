@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -219,4 +221,173 @@ func TestSessionNeverReturnsHash(t *testing.T) {
 			}
 		}
 	}
+}
+
+type usersResp struct {
+	Users []store.User `json:"users"`
+}
+
+func userPath(id int64, suffix string) string { return fmt.Sprintf("/api/users/%d%s", id, suffix) }
+
+func TestUsersAdminOnly(t *testing.T) {
+	e := newEnv(t, nil)
+	bob := e.login(t, "bob", false)
+	for _, rt := range []struct{ method, path string }{
+		{"GET", "/api/users"},
+		{"POST", "/api/users"},
+		{"PATCH", "/api/users/1"},
+		{"GET", "/api/users/1/counts"},
+		{"DELETE", "/api/users/1"},
+	} {
+		wantStatus(t, e.doAnon(t, rt.method, rt.path, map[string]any{}), 401, "unauthenticated")
+		wantStatus(t, e.doAs(t, bob, rt.method, rt.path, map[string]any{}), 403, "forbidden")
+	}
+}
+
+func TestCreateListUsers(t *testing.T) {
+	e := newEnv(t, nil)
+	rec := e.do(t, "POST", "/api/users", map[string]any{"username": "zed", "name": " Zed ", "pin": "1234", "is_admin": true})
+	wantStatus(t, rec, 201, "")
+	if u := decode[userResp](t, rec).User; u.Username != "zed" || u.Name != "Zed" || !u.IsAdmin || u.IsOwner {
+		t.Fatalf("created %+v", u)
+	}
+	wantStatus(t, e.do(t, "POST", "/api/users", map[string]any{"username": "Alice", "pin": "1234"}), 201, "")
+	wantStatus(t, e.doAnon(t, "POST", "/api/session", map[string]string{"username": "zed", "pin": "1234"}), 200, "")
+
+	rec = e.do(t, "POST", "/api/users", map[string]any{"username": "ZED", "pin": "1234"})
+	wantStatus(t, rec, 409, "conflict")
+	if m := decode[errorBody](t, rec).Error.Message; m != "Username is taken" {
+		t.Fatalf("message %q", m)
+	}
+	for _, tc := range []struct {
+		body map[string]any
+		msg  string
+	}{
+		{map[string]any{"username": "no good", "pin": "1234"}, "Username must be 1–32 letters or digits"},
+		{map[string]any{"username": "x1", "pin": "12"}, "PIN must be exactly 4 digits"},
+		{map[string]any{"username": "x2"}, "PIN must be exactly 4 digits"},
+		{map[string]any{"username": "x3", "name": strings.Repeat("x", 65), "pin": "1234"}, "Name must be at most 64 characters"},
+	} {
+		rec := e.do(t, "POST", "/api/users", tc.body)
+		wantStatus(t, rec, 400, "bad_request")
+		if m := decode[errorBody](t, rec).Error.Message; m != tc.msg {
+			t.Fatalf("message %q, want %q", m, tc.msg)
+		}
+	}
+
+	rec = e.do(t, "GET", "/api/users", nil)
+	wantStatus(t, rec, 200, "")
+	us := decode[usersResp](t, rec).Users
+	// The seeded "Local" row sorts between Alice and zed.
+	if len(us) != 4 || us[0].Username != "testadmin" || !us[0].IsOwner || us[1].Username != "Alice" || us[2].Username != "Local" || us[3].Username != "zed" {
+		t.Fatalf("list %+v", us)
+	}
+	for _, bad := range []string{"password_hash", "pin", "$2a$", "$2b$"} {
+		if strings.Contains(rec.Body.String(), bad) {
+			t.Fatalf("list contains %q", bad)
+		}
+	}
+}
+
+func TestPatchUserTypeAndPIN(t *testing.T) {
+	e := newEnv(t, nil)
+	e.login(t, "bob", false)
+	bob := userID(t, e, "bob")
+
+	rec := e.do(t, "PATCH", userPath(bob, ""), map[string]any{"is_admin": true, "pin": "4321"})
+	wantStatus(t, rec, 200, "")
+	if u := decode[userResp](t, rec).User; !u.IsAdmin || u.Username != "bob" {
+		t.Fatalf("patched %+v", u)
+	}
+	wantStatus(t, e.doAnon(t, "POST", "/api/session", map[string]string{"username": "bob", "pin": "1234"}), 401, "")
+	wantStatus(t, e.doAnon(t, "POST", "/api/session", map[string]string{"username": "bob", "pin": "4321"}), 200, "")
+
+	// An admin can demote another admin.
+	rec = e.do(t, "PATCH", userPath(bob, ""), map[string]any{"is_admin": false})
+	wantStatus(t, rec, 200, "")
+	if u := decode[userResp](t, rec).User; u.IsAdmin {
+		t.Fatalf("still admin %+v", u)
+	}
+	rec = e.do(t, "PATCH", userPath(bob, ""), map[string]any{"pin": "12"})
+	wantStatus(t, rec, 400, "bad_request")
+	wantStatus(t, e.do(t, "PATCH", userPath(999999, ""), map[string]any{"is_admin": true}), 404, "not_found")
+}
+
+func userID(t *testing.T, e *testEnv, username string) int64 {
+	t.Helper()
+	u, _, err := e.d.Store.UserByUsername(context.Background(), username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+func TestOwnerNotDemotable(t *testing.T) {
+	e := newEnv(t, nil)
+	owner := userID(t, e, "testadmin")
+	rec := e.do(t, "PATCH", userPath(owner, ""), map[string]any{"is_admin": false})
+	wantStatus(t, rec, 409, "conflict")
+	if m := decode[errorBody](t, rec).Error.Message; m != "The owner is always an admin" {
+		t.Fatalf("message %q", m)
+	}
+	// Another admin cannot demote the owner either; the owner can change its own PIN.
+	other := e.login(t, "other", true)
+	wantStatus(t, e.doAs(t, other, "PATCH", userPath(owner, ""), map[string]any{"is_admin": false}), 409, "conflict")
+	wantStatus(t, e.doAs(t, other, "PATCH", userPath(owner, ""), map[string]any{"is_admin": true, "pin": "9999"}), 200, "")
+}
+
+func TestDeleteUserRules(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	owner := userID(t, e, "testadmin")
+	second := e.login(t, "second", true)
+	secondID := userID(t, e, "second")
+	bobCookie := e.login(t, "bob", false)
+	bob := userID(t, e, "bob")
+
+	lib, err := e.d.Store.AddLibrary(ctx, "/lib", "lib")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"m1", "m2"} {
+		var mid int64
+		if err := e.pool.QueryRow(ctx, `insert into models (root_id, rel_path, dir_name) values ($1,$2,$2) returning id`, lib.ID, rel).Scan(&mid); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(ctx, `insert into prints (model_id, user_id) values ($1,$2)`, mid, bob); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := e.do(t, "GET", userPath(bob, "/counts"), nil)
+	wantStatus(t, rec, 200, "")
+	if n := decode[struct{ Prints int }](t, rec).Prints; n != 2 {
+		t.Fatalf("prints %d", n)
+	}
+	wantStatus(t, e.do(t, "GET", userPath(999999, "/counts"), nil), 404, "not_found")
+
+	rec = e.do(t, "DELETE", userPath(owner, ""), nil)
+	wantStatus(t, rec, 409, "conflict")
+	if m := decode[errorBody](t, rec).Error.Message; m != "The owner can't be deleted" {
+		t.Fatalf("message %q", m)
+	}
+	rec = e.doAs(t, second, "DELETE", userPath(secondID, ""), nil)
+	wantStatus(t, rec, 409, "conflict")
+	if m := decode[errorBody](t, rec).Error.Message; m != "You can't delete your own account" {
+		t.Fatalf("message %q", m)
+	}
+	wantStatus(t, e.do(t, "DELETE", userPath(999999, ""), nil), 404, "not_found")
+
+	wantStatus(t, e.do(t, "DELETE", userPath(bob, ""), nil), 204, "")
+	for _, q := range []string{`select count(*) from prints where user_id = $1`, `select count(*) from sessions where user_id = $1`} {
+		var n int
+		if err := e.pool.QueryRow(ctx, q, bob).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s: %d %v", q, n, err)
+		}
+	}
+	wantStatus(t, e.doAs(t, bobCookie, "GET", "/api/session", nil), 200, "")
+	if u := decode[sessionResp](t, e.doAs(t, bobCookie, "GET", "/api/session", nil)).User; u != nil {
+		t.Fatalf("deleted user still logged in: %+v", u)
+	}
+	wantStatus(t, e.do(t, "DELETE", userPath(bob, ""), nil), 404, "not_found")
 }
