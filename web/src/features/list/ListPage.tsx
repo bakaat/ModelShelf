@@ -99,6 +99,11 @@ export function ListPage() {
     [set]
   );
 
+  const clearFilters = useCallback(() => {
+    dirty.current = true;
+    clear();
+  }, [clear]);
+
   const handleView = (next: ViewMode) => {
     setPick({ userId, mode: next });
     if (userId === undefined) {
@@ -182,7 +187,7 @@ export function ListPage() {
               <div className="empty-state stack">
                 <p style={{ margin: 0 }}>No models match these filters</p>
                 <div>
-                  <button type="button" onClick={clear}>
+                  <button type="button" onClick={clearFilters}>
                     Clear filters
                   </button>
                 </div>

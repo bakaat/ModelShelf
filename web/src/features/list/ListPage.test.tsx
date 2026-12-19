@@ -273,6 +273,21 @@ describe("ListPage", () => {
       await waitFor(() => expect(loc()).toContain("tags=articulated"));
     });
 
+    it("saves cleared filters so the next visit does not restore them", async () => {
+      saveView(2, { tags: ["rare"] });
+      stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/");
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Clear filters" }));
+      await waitFor(() => expect(loc()).toBe(""));
+      await waitFor(() => {
+        const saved = JSON.parse(window.localStorage.getItem("modelshelf.listState.2") ?? "{}");
+        expect(saved.tags).toBeUndefined();
+      });
+    });
+
     it("does not override a URL with a query", async () => {
       saveView(2, { tags: ["rare"], sort: "name" });
       stubListApis({ present: [presentModel], missing: [] }, () =>
