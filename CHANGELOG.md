@@ -4,6 +4,17 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] — 2026-12-19
+
+### Changed
+
+- **Dependencies refreshed.** The web lockfile is updated to the newest
+  versions its ranges allow, including `@tanstack/react-query` 5.108.9. Go
+  modules, Go tools (gosec, govulncheck), Docker base images and pinned
+  GitHub Actions were already the newest releases.
+- TypeScript stays on 6.0.x: typescript-eslint 8.76.0 does not support
+  TypeScript 7 yet.
+
 ## [0.4.2] — 2026-12-19
 
 ### Changed
