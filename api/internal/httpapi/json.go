@@ -14,14 +14,15 @@ const maxBody = 1 << 20
 
 // Error codes in {"error":{"code":...}}.
 const (
-	codeBadRequest    = "bad_request"
-	codeNotFound      = "not_found"
-	codeConflict      = "conflict"
-	codeLocked        = "locked"
-	codeForbidden     = "forbidden"
-	codeDBUnavailable = "db_unavailable"
-	codeInternal      = "internal"
-	codeUnsupported   = "unsupported_media_type"
+	codeBadRequest      = "bad_request"
+	codeNotFound        = "not_found"
+	codeConflict        = "conflict"
+	codeLocked          = "locked"
+	codeForbidden       = "forbidden"
+	codeUnauthenticated = "unauthenticated"
+	codeDBUnavailable   = "db_unavailable"
+	codeInternal        = "internal"
+	codeUnsupported     = "unsupported_media_type"
 )
 
 type apiError struct {

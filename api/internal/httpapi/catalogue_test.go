@@ -130,7 +130,7 @@ func TestListModelsQueryParams(t *testing.T) {
 	}
 	m := l.Items[0]
 	if m.Folder != "parent1" || !reflect.DeepEqual(m.Tags, []string{"a", "b"}) || len(m.PrintedBy) != 1 ||
-		m.PrintedBy[0].User != "Local" || m.PrintedBy[0].PrintedAt.IsZero() || m.FileCount != 1 {
+		m.PrintedBy[0].User != "testadmin" || m.PrintedBy[0].PrintedAt.IsZero() || m.FileCount != 1 {
 		t.Fatalf("summary %+v", m)
 	}
 	if l := decode[listJSON](t, e.do(t, "GET", "/api/models?per_page=1000", nil)); l.PerPage != 200 || l.Total != 3 {
@@ -190,7 +190,7 @@ func TestPrintedPutDelete(t *testing.T) {
 	before := time.Now().Add(-time.Second)
 	wantStatus(t, e.do(t, "PUT", url, nil), http.StatusNoContent, "")
 	pb := e.detail(t, id).PrintedBy
-	if len(pb) != 1 || pb[0].User != "Local" || pb[0].PrintedAt.Before(before) {
+	if len(pb) != 1 || pb[0].User != "testadmin" || pb[0].PrintedAt.Before(before) {
 		t.Fatalf("printed_by now %+v", pb)
 	}
 
@@ -200,7 +200,7 @@ func TestPrintedPutDelete(t *testing.T) {
 		t.Fatalf("printed_by dated %+v", pb)
 	}
 	if !rawHasKey(t, e.do(t, "GET", fmt.Sprintf("/api/models/%d", id), nil).Body.Bytes(), "printed_by",
-		`[{"user":"Local","printed_at":"2025-11-20T10:00:00Z"}]`) {
+		`[{"user":"testadmin","printed_at":"2025-11-20T10:00:00Z"}]`) {
 		t.Fatal("printed_by JSON shape")
 	}
 

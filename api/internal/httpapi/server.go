@@ -52,9 +52,9 @@ func NewServer(d Deps) http.Handler {
 	return withMiddleware(mux, s)
 }
 
-// withMiddleware wraps h, outermost first: recover, request log, CORS.
+// withMiddleware wraps h, outermost first: recover, request log, CORS, session.
 func withMiddleware(h http.Handler, s *server) http.Handler {
-	return s.recoverPanics(s.logRequests(s.cors(h)))
+	return s.recoverPanics(s.logRequests(s.cors(s.withSession(h))))
 }
 
 func (s *server) dbReady() bool { return s.DBReady == nil || s.DBReady() }
@@ -70,11 +70,15 @@ func (s *server) needDB(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// allow checks auth.Can for the current user; when denied it writes 403 and
-// returns false. Every mutating handler calls it first.
+// allow checks auth.Can for the current user; when denied it writes 401 for
+// an anonymous caller or 403 otherwise, and returns false. Every mutating handler calls it first.
 func allow(w http.ResponseWriter, r *http.Request, a auth.Action, resource any) bool {
 	if auth.Can(auth.Current(r), a, resource) {
 		return true
+	}
+	if !auth.Current(r).LoggedIn() {
+		writeError(w, http.StatusUnauthorized, codeUnauthenticated, "Log in to do that")
+		return false
 	}
 	writeError(w, http.StatusForbidden, codeForbidden, "Not allowed")
 	return false

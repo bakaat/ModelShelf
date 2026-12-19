@@ -15,7 +15,8 @@ import (
 	"modelshelf/api/internal/db"
 )
 
-// LocalUserID is the seeded "Local" user.
+// LocalUserID is the pre-owner row: the "Local" user seeded by the first
+// migration, which the setup wizard later claims as the owner.
 const LocalUserID int64 = 1
 
 // EnsureCitext creates the citext extension in public before any test schema

@@ -338,7 +338,7 @@ func TestMutationsCallCan(t *testing.T) {
 	t.Cleanup(func() { auth.Can = orig })
 	var got []auth.Action
 	auth.Can = func(u auth.User, a auth.Action, _ any) bool {
-		if u.Username != "Local" {
+		if u.Username != "testadmin" {
 			t.Errorf("Can called with user %+v", u)
 		}
 		got = append(got, a)
