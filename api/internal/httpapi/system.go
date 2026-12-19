@@ -62,6 +62,17 @@ func (s *server) setupNeeded(ctx context.Context) (bool, error) {
 	return !done || !owner, nil
 }
 
+// allowSettingsRead gates the settings and mounts reads: admin only, but open
+// while setup is needed so the wizard can use them before any admin exists.
+func (s *server) allowSettingsRead(w http.ResponseWriter, r *http.Request) bool {
+	needed, err := s.setupNeeded(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return false
+	}
+	return needed || allow(w, r, auth.SettingsRead, nil)
+}
+
 type healthResponse struct {
 	Status         string `json:"status"`
 	DB             bool   `json:"db"`
@@ -228,6 +239,9 @@ func (s *server) settingsBody(eff settings.Effective) settingsResponse {
 }
 
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request) {
+	if !s.allowSettingsRead(w, r) {
+		return
+	}
 	eff, err := s.Settings.Get(r.Context())
 	if err != nil {
 		s.internalError(w, r, err)
@@ -306,6 +320,9 @@ func (s *server) relPath(abs string) string {
 }
 
 func (s *server) mounts(w http.ResponseWriter, r *http.Request) {
+	if !s.allowSettingsRead(w, r) {
+		return
+	}
 	rel := r.URL.Query().Get("path")
 	dirs, err := fsafe.ListDirs(s.mountBase(), rel)
 	if err != nil {
