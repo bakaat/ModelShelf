@@ -12,11 +12,11 @@ const f = (id: number, rel_path: string, kind: FileInfo["kind"]) =>
 
 const media = orderMedia([f(20, "a.png", "image"), f(21, "cover.png", "image"), f(10, "clip.mp4", "video")], 21);
 
-function renderGallery(items: FileInfo[], coverFileId: number | null) {
+function renderGallery(items: FileInfo[], coverFileId: number | null, canSetCover = true) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <ApiClientProvider initialBase="https://api.lan">
-        <Gallery modelId={1} media={items} coverFileId={coverFileId} />
+        <Gallery modelId={1} media={items} coverFileId={coverFileId} canSetCover={canSetCover} />
       </ApiClientProvider>
     </QueryClientProvider>,
   );
@@ -103,6 +103,13 @@ describe("Gallery", () => {
       await user.click(screen.getByRole("button", { name: "Image a.png" }));
       await user.click(screen.getByRole("button", { name: "Set image as model cover" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn't set the cover/);
+    });
+
+    it("has no cover button unless allowed", async () => {
+      const user = userEvent.setup();
+      renderGallery(media, 21, false);
+      await user.click(screen.getByRole("button", { name: "Image a.png" }));
+      expect(screen.queryByRole("button", { name: "Set image as model cover" })).toBeNull();
     });
 
     it("has no cover button on a video", async () => {

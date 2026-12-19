@@ -42,7 +42,7 @@ describe("TagEditor", () => {
     render(
       <QueryClientProvider client={qc}>
         <ApiClientProvider initialBase="">
-          <TagEditor modelId={7} tags={["articulated"]} />
+          <TagEditor modelId={7} tags={["articulated"]} canEdit />
         </ApiClientProvider>
       </QueryClientProvider>
     );
@@ -76,7 +76,7 @@ describe("TagEditor", () => {
     render(
       <QueryClientProvider client={qc}>
         <ApiClientProvider initialBase="">
-          <TagEditor modelId={7} tags={[]} />
+          <TagEditor modelId={7} tags={[]} canEdit />
         </ApiClientProvider>
       </QueryClientProvider>
     );
@@ -84,5 +84,18 @@ describe("TagEditor", () => {
     await user.type(screen.getByLabelText(/Add tag/i), "red, blue{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent(/can't contain commas/i);
     expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === "PUT")).toBe(false);
+  });
+
+  it("read-only: lists tags without the input or remove buttons", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiClientProvider initialBase="">
+          <TagEditor modelId={7} tags={["articulated"]} canEdit={false} />
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("articulated")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Add tag/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

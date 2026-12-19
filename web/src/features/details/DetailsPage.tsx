@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApiClient } from "../../api/context";
-import { useHealth, useModel } from "../../api/hooks";
+import { useHealth, useModel, useSession } from "../../api/hooks";
 import type { FileInfo, ModelDetail } from "../../api/types";
 import { formatBytes, formatIsoDate } from "../../ui/format";
 import type { ModelViewerProps } from "../viewer/ModelViewer";
@@ -69,6 +69,7 @@ function DetailsBody({
   loadViewer: ViewerLoader;
 }) {
   const client = useApiClient();
+  const user = useSession().data?.user ?? null;
   const [previewFile, setPreviewFile] = useState<{ file: FileInfo; kind: MeshKind } | null>(
     null
   );
@@ -130,18 +131,25 @@ function DetailsBody({
             modelId={model.id}
             media={orderMedia(model.files, model.cover_file_id)}
             coverFileId={model.cover_file_id}
+            canSetCover={user?.is_admin === true}
           />
         )}
       </div>
 
       <div className="stack" style={{ gap: 16 }}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <RenameField
-            modelId={model.id}
-            name={model.name}
-            dirName={model.dir_name}
-            displayName={model.display_name}
-          />
+          {user?.is_admin ? (
+            <RenameField
+              modelId={model.id}
+              name={model.name}
+              dirName={model.dir_name}
+              displayName={model.display_name}
+            />
+          ) : (
+            <div className="dname">
+              <h2>{model.name}</h2>
+            </div>
+          )}
           {model.status === "missing" && <span className="badge badge-missing">Missing</span>}
         </div>
 
@@ -159,9 +167,13 @@ function DetailsBody({
           </dd>
         </dl>
 
-        <PrintedSection modelId={model.id} printedBy={model.printed_by} />
+        <PrintedSection
+          modelId={model.id}
+          username={user?.username ?? null}
+          printedBy={model.printed_by}
+        />
 
-        <TagEditor modelId={model.id} tags={model.tags} />
+        <TagEditor modelId={model.id} tags={model.tags} canEdit={user !== null} />
 
         <FileList
           key={model.id}

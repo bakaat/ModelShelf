@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
 import type { MissingItem, ModelSummary } from "../../api/types";
+import { adminUser, sessionJson, standardUser } from "../../test/session";
 import { MissingPage } from "./MissingPage";
 
 function makeModel(overrides: Partial<ModelSummary> = {}): ModelSummary {
@@ -77,6 +78,7 @@ describe("MissingPage", () => {
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
         calls.push({ url, method, body });
 
+        if (url === "/api/session") return sessionJson(adminUser);
         if (url === "/api/missing" && method === "GET") {
           return new Response(JSON.stringify({ items }), {
             status: 200,
@@ -174,6 +176,7 @@ describe("MissingPage", () => {
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
         calls.push({ url, method, body });
+        if (url === "/api/session") return sessionJson(adminUser);
         if (url === "/api/missing" && method === "GET") {
           return new Response(JSON.stringify({ items }), {
             status: 200,
@@ -249,6 +252,7 @@ describe("MissingPage", () => {
         const method = init?.method ?? "GET";
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
         calls.push({ url, method, body });
+        if (url === "/api/session") return sessionJson(adminUser);
         if (url === "/api/missing" && method === "GET") {
           return new Response(JSON.stringify({ items }), {
             status: 200,
@@ -276,5 +280,55 @@ describe("MissingPage", () => {
       method: "POST",
       body: { candidate_model_id: 20 },
     });
+  });
+
+  it.each([
+    ["anonymous", null],
+    ["standard", standardUser],
+  ])("lists missing models read-only for a %s user", async (_label, who) => {
+    const items: MissingItem[] = [
+      {
+        model: makeModel({ id: 10, name: "Dragon v2" }),
+        missing_since: "2026-12-13T12:00:00Z",
+        suggestion: {
+          model: makeModel({ id: 20, name: "Wyvern", status: "present" }),
+          score: 0.75,
+          matched: 3,
+          total: 4,
+        },
+      },
+      {
+        model: makeModel({ id: 11, name: "Old Benchy" }),
+        missing_since: "2026-12-13T12:00:00Z",
+        suggestion: null,
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url === "/api/session") return sessionJson(who);
+        if (url === "/api/missing") {
+          return new Response(JSON.stringify({ items }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+      })
+    );
+
+    renderMissing();
+    expect(await screen.findByText("Dragon v2")).toBeInTheDocument();
+    expect(screen.getByText("Old Benchy")).toBeInTheDocument();
+    expect(screen.getByText(/3 of 4 files match/i)).toBeInTheDocument();
+    for (const name of [
+      /Yes, it was renamed/i,
+      /Not the same model/i,
+      /Pick a model to migrate to/i,
+      /Keep as missing/i,
+      /Remove record/i,
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
   });
 });

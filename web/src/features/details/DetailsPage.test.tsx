@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
+import { adminUser, sessionJson, standardUser } from "../../test/session";
 import { DetailsPage } from "./DetailsPage";
 
 const sampleDetail = {
@@ -52,6 +53,7 @@ describe("DetailsPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation(async (url: string) => {
+        if (url === "/api/session") return sessionJson(adminUser);
         if (url === "/api/models/3") {
           return new Response(JSON.stringify(sampleDetail), {
             status: 200,
@@ -118,6 +120,7 @@ describe("DetailsPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation(async (url: string) => {
+        if (url === "/api/session") return sessionJson(adminUser);
         if (url === "/api/models/3") {
           return new Response(JSON.stringify(sampleDetail), {
             status: 200,
@@ -194,5 +197,74 @@ describe("DetailsPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Go 0" }));
     expect(await screen.findByText(/Invalid model ID/i)).toBeInTheDocument();
+  });
+
+  describe("controls by role", () => {
+    const withPrint = {
+      ...sampleDetail,
+      printed_by: [{ user: "alice", printed_at: "2025-11-20T10:00:00Z" }],
+    };
+
+    function renderAs(who: Parameters<typeof sessionJson>[0]) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation(async (url: string) => {
+          if (url === "/api/session") return sessionJson(who);
+          if (url === "/api/models/3") {
+            return new Response(JSON.stringify(withPrint), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          if (url === "/api/tags") {
+            return new Response(JSON.stringify({ tags: [] }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+        })
+      );
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <ApiClientProvider initialBase="">
+            <MemoryRouter initialEntries={["/models/3"]}>
+              <Routes>
+                <Route path="/models/:id" element={<DetailsPage />} />
+              </Routes>
+            </MemoryRouter>
+          </ApiClientProvider>
+        </QueryClientProvider>
+      );
+    }
+
+    it("anonymous: read-only", async () => {
+      renderAs(null);
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: /^Login$/i })).toBeInTheDocument();
+      expect(screen.getByText("alice")).toBeInTheDocument();
+      expect(screen.getByText("articulated")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Mark as printed/i })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Add tag/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Remove tag/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Rename$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Set image as model cover/i })).not.toBeInTheDocument();
+    });
+
+    it("standard user: printed and tags, no rename or cover", async () => {
+      renderAs(standardUser);
+      expect(await screen.findByRole("button", { name: /Mark as printed/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/Add tag/i)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Rename$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Set image as model cover/i })).not.toBeInTheDocument();
+    });
+
+    it("admin: printed, tags and rename", async () => {
+      renderAs(adminUser);
+      expect(await screen.findByRole("button", { name: /Mark as printed/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/Add tag/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Rename$/i })).toBeInTheDocument();
+    });
   });
 });
