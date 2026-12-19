@@ -18,13 +18,14 @@ import (
 
 // Values are the user-editable app settings.
 type Values struct {
-	ScanInterval     time.Duration `json:"scan_interval"` // Go duration string in JSON; "0" disables
-	ScanOnStart      bool          `json:"scan_on_start"`
-	ScanWorkers      int           `json:"scan_workers"`   // 1..16
-	PreviewMaxMB     int           `json:"preview_max_mb"` // 1..10000
-	ModelSubdirNames []string      `json:"model_subdir_names"`
-	CORSOrigins      []string      `json:"cors_origins"`
-	AllowSignup      bool          `json:"allow_signup"`
+	ScanInterval        time.Duration `json:"scan_interval"` // Go duration string in JSON; "0" disables
+	ScanOnStart         bool          `json:"scan_on_start"`
+	ScanWorkers         int           `json:"scan_workers"`   // 1..16
+	PreviewMaxMB        int           `json:"preview_max_mb"` // 1..10000
+	ModelSubdirNames    []string      `json:"model_subdir_names"`
+	ModelSubdirContains []string      `json:"model_subdir_contains"` // may be empty
+	CORSOrigins         []string      `json:"cors_origins"`
+	AllowSignup         bool          `json:"allow_signup"`
 }
 
 // MarshalJSON renders scan_interval as a Go duration string.
@@ -39,12 +40,13 @@ func (v Values) MarshalJSON() ([]byte, error) {
 // Defaults returns the built-in settings.
 func Defaults() Values {
 	return Values{
-		ScanInterval:     time.Hour,
-		ScanOnStart:      true,
-		ScanWorkers:      2,
-		PreviewMaxMB:     150,
-		ModelSubdirNames: []string{"files", "stl", "stls", "obj", "parts", "supported", "unsupported", "presupported", "models"},
-		CORSOrigins:      []string{},
+		ScanInterval:        time.Hour,
+		ScanOnStart:         true,
+		ScanWorkers:         2,
+		PreviewMaxMB:        150,
+		ModelSubdirNames:    []string{"files", "stl", "stls", "obj", "parts", "supported", "unsupported", "presupported", "models"},
+		ModelSubdirContains: []string{},
+		CORSOrigins:         []string{},
 	}
 }
 
@@ -116,6 +118,18 @@ func normSubdirs(l []string) ([]string, error) {
 	return out, nil
 }
 
+// normContains is normSubdirs without the non-empty rule: the contains list
+// may be empty.
+func normContains(l []string) ([]string, error) {
+	out := []string{}
+	for _, s := range l {
+		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
 // CanonOrigin lowercases an http(s) origin and drops its default port, so
 // "HTTPS://X:443" matches the browser's "https://x". Anything else is only
 // lowercased.
@@ -181,6 +195,7 @@ var fields = []field{
 	intField("scan_workers", "SCAN_WORKERS", 1, 16, func(v *Values) *int { return &v.ScanWorkers }),
 	intField("preview_max_mb", "PREVIEW_MAX_MB", 1, 10000, func(v *Values) *int { return &v.PreviewMaxMB }),
 	listField("model_subdir_names", "MODEL_SUBDIR_NAMES", func(v *Values) *[]string { return &v.ModelSubdirNames }, normSubdirs),
+	listField("model_subdir_contains", "MODEL_SUBDIR_CONTAINS", func(v *Values) *[]string { return &v.ModelSubdirContains }, normContains),
 	listField("cors_origins", "CORS_ORIGINS", func(v *Values) *[]string { return &v.CORSOrigins }, normOrigins),
 }
 

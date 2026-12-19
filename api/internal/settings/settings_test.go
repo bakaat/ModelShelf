@@ -22,12 +22,13 @@ func raw(s string) json.RawMessage { return json.RawMessage(s) }
 
 func TestDefaults(t *testing.T) {
 	want := Values{
-		ScanInterval:     time.Hour,
-		ScanOnStart:      true,
-		ScanWorkers:      2,
-		PreviewMaxMB:     150,
-		ModelSubdirNames: []string{"files", "stl", "stls", "obj", "parts", "supported", "unsupported", "presupported", "models"},
-		CORSOrigins:      []string{},
+		ScanInterval:        time.Hour,
+		ScanOnStart:         true,
+		ScanWorkers:         2,
+		PreviewMaxMB:        150,
+		ModelSubdirNames:    []string{"files", "stl", "stls", "obj", "parts", "supported", "unsupported", "presupported", "models"},
+		ModelSubdirContains: []string{},
+		CORSOrigins:         []string{},
 	}
 	if got := Defaults(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v want %+v", got, want)
@@ -46,10 +47,11 @@ func TestDBOverridesDefaults(t *testing.T) {
 	ctx := context.Background()
 	s := NewStore(testdb.New(t), noEnv)
 	eff, err := s.Update(ctx, map[string]json.RawMessage{
-		"scan_workers":       raw(`4`),
-		"scan_interval":      raw(`"30m"`),
-		"model_subdir_names": raw(`[" Files ","STL"]`),
-		"cors_origins":       raw(`["http://localhost:5173"]`),
+		"scan_workers":          raw(`4`),
+		"scan_interval":         raw(`"30m"`),
+		"model_subdir_names":    raw(`[" Files ","STL"]`),
+		"model_subdir_contains": raw(`[" Support ", "", "PRE_SUP"]`),
+		"cors_origins":          raw(`["http://localhost:5173"]`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -64,8 +66,40 @@ func TestDBOverridesDefaults(t *testing.T) {
 	v := got.Values
 	if v.ScanWorkers != 4 || v.ScanInterval != 30*time.Minute || v.PreviewMaxMB != 150 ||
 		!reflect.DeepEqual(v.ModelSubdirNames, []string{"files", "stl"}) ||
+		!reflect.DeepEqual(v.ModelSubdirContains, []string{"support", "pre_sup"}) ||
 		!reflect.DeepEqual(v.CORSOrigins, []string{"http://localhost:5173"}) {
 		t.Fatalf("got %+v", v)
+	}
+}
+
+func TestContainsMayBeEmpty(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(testdb.New(t), noEnv)
+	for _, in := range []string{`[]`, `["", "  "]`} {
+		eff, err := s.Update(ctx, map[string]json.RawMessage{"model_subdir_contains": raw(in)})
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		if v := eff.Values.ModelSubdirContains; v == nil || len(v) != 0 {
+			t.Fatalf("%s: got %#v", in, v)
+		}
+	}
+
+	env := NewStore(testdb.New(t), envMap(map[string]string{"MODEL_SUBDIR_CONTAINS": " , "}))
+	got, err := env.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := got.Values.ModelSubdirContains; v == nil || len(v) != 0 || !got.Locked["model_subdir_contains"] {
+		t.Fatalf("env: %#v locked %v", v, got.Locked)
+	}
+
+	b, err := json.Marshal(Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"model_subdir_contains":[]`) {
+		t.Fatalf("json: %s", b)
 	}
 }
 
@@ -128,11 +162,12 @@ func TestEnvWinsAndLocks(t *testing.T) {
 
 func TestEnvParsing(t *testing.T) {
 	s := NewStore(testdb.New(t), envMap(map[string]string{
-		"SCAN_INTERVAL":      "0",
-		"SCAN_ON_START":      "false",
-		"PREVIEW_MAX_MB":     "20",
-		"MODEL_SUBDIR_NAMES": " A, b ,,",
-		"CORS_ORIGINS":       "http://a.test, https://b.test",
+		"SCAN_INTERVAL":         "0",
+		"SCAN_ON_START":         "false",
+		"PREVIEW_MAX_MB":        "20",
+		"MODEL_SUBDIR_NAMES":    " A, b ,,",
+		"MODEL_SUBDIR_CONTAINS": " Sup, ,X ",
+		"CORS_ORIGINS":          "http://a.test, https://b.test",
 	}))
 	got, err := s.Get(context.Background())
 	if err != nil {
@@ -141,10 +176,11 @@ func TestEnvParsing(t *testing.T) {
 	v := got.Values
 	if v.ScanInterval != 0 || v.ScanOnStart || v.PreviewMaxMB != 20 || v.ScanWorkers != 2 ||
 		!reflect.DeepEqual(v.ModelSubdirNames, []string{"a", "b"}) ||
+		!reflect.DeepEqual(v.ModelSubdirContains, []string{"sup", "x"}) ||
 		!reflect.DeepEqual(v.CORSOrigins, []string{"http://a.test", "https://b.test"}) {
 		t.Fatalf("got %+v", v)
 	}
-	if len(got.Locked) != 5 {
+	if len(got.Locked) != 6 {
 		t.Fatalf("locked: %v", got.Locked)
 	}
 }
@@ -167,14 +203,15 @@ func TestValidation(t *testing.T) {
 	ctx := context.Background()
 	s := NewStore(testdb.New(t), noEnv)
 	cases := map[string]map[string]json.RawMessage{
-		"scan_workers":       {"scan_workers": raw(`0`)},
-		"preview_max_mb":     {"preview_max_mb": raw(`-1`)},
-		"scan_interval":      {"scan_interval": raw(`"abc"`)},
-		"bogus":              {"bogus": raw(`1`)},
-		"setup_completed":    {"setup_completed": raw(`true`)},
-		"scan_on_start":      {"scan_on_start": raw(`"yes"`)},
-		"model_subdir_names": {"model_subdir_names": raw(`[]`)},
-		"cors_origins":       {"cors_origins": raw(`["http://x.test/path"]`)},
+		"scan_workers":          {"scan_workers": raw(`0`)},
+		"preview_max_mb":        {"preview_max_mb": raw(`-1`)},
+		"scan_interval":         {"scan_interval": raw(`"abc"`)},
+		"bogus":                 {"bogus": raw(`1`)},
+		"setup_completed":       {"setup_completed": raw(`true`)},
+		"scan_on_start":         {"scan_on_start": raw(`"yes"`)},
+		"model_subdir_names":    {"model_subdir_names": raw(`[]`)},
+		"model_subdir_contains": {"model_subdir_contains": raw(`"support"`)},
+		"cors_origins":          {"cors_origins": raw(`["http://x.test/path"]`)},
 	}
 	for field, patch := range cases {
 		_, err := s.Update(ctx, patch)
