@@ -24,6 +24,7 @@ type Values struct {
 	PreviewMaxMB     int           `json:"preview_max_mb"` // 1..10000
 	ModelSubdirNames []string      `json:"model_subdir_names"`
 	CORSOrigins      []string      `json:"cors_origins"`
+	AllowSignup      bool          `json:"allow_signup"`
 }
 
 // MarshalJSON renders scan_interval as a Go duration string.
@@ -167,6 +168,14 @@ var fields = []field{
 			return bad("must be true or false")
 		}
 		v.ScanOnStart = b
+		return nil
+	}},
+	{"allow_signup", "ALLOW_SIGNUP", "bool", func(v *Values, raw json.RawMessage) error {
+		var b bool
+		if err := json.Unmarshal(raw, &b); err != nil {
+			return bad("must be true or false")
+		}
+		v.AllowSignup = b
 		return nil
 	}},
 	intField("scan_workers", "SCAN_WORKERS", 1, 16, func(v *Values) *int { return &v.ScanWorkers }),

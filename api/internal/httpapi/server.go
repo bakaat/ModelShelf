@@ -46,6 +46,7 @@ func NewServer(d Deps) http.Handler {
 	s := &server{Deps: d, origins: &originCache{}}
 	mux := http.NewServeMux()
 	registerSystem(mux, s)
+	registerAccounts(mux, s)
 	registerCatalogue(mux, s)
 	registerFiles(mux, s)
 	registerMissing(mux, s)

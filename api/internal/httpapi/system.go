@@ -48,6 +48,20 @@ const (
 
 // ---- health and setup ----
 
+// setupNeeded reports whether first-run setup is unfinished: the flag is
+// unset or no owner exists.
+func (s *server) setupNeeded(ctx context.Context) (bool, error) {
+	done, err := s.Settings.SetupCompleted(ctx)
+	if err != nil {
+		return false, err
+	}
+	owner, err := s.Store.OwnerExists(ctx)
+	if err != nil {
+		return false, err
+	}
+	return !done || !owner, nil
+}
+
 type healthResponse struct {
 	Status         string `json:"status"`
 	DB             bool   `json:"db"`
