@@ -85,9 +85,10 @@ export function useScanStatus() {
   });
 }
 
-export function useModels(q: ListModelsQuery) {
+export function useModels(q: ListModelsQuery, enabled = true) {
   const client = useApiClient();
   return useQuery({
+    enabled,
     queryKey: queryKeys.models(q),
     queryFn: () => client.get<Page<ModelSummary>>("/api/models", { ...q }),
   });

@@ -5,6 +5,7 @@ import type { FolderNode, ListModelsQuery } from "../../api/types";
 export interface FilterRailProps {
   query: ListModelsQuery;
   onChange: (patch: Partial<ListModelsQuery>) => void;
+  loggedIn?: boolean;
 }
 
 function FolderBranch({
@@ -57,7 +58,7 @@ function FolderBranch({
   );
 }
 
-export function FilterRail({ query, onChange }: FilterRailProps) {
+export function FilterRail({ query, onChange, loggedIn = false }: FilterRailProps) {
   const folders = useFolders();
   const libraries = useLibraries();
   const tags = useTags();
@@ -147,6 +148,26 @@ export function FilterRail({ query, onChange }: FilterRailProps) {
             Not yet
           </button>
         </div>
+        {loggedIn && query.printed !== undefined && (
+          <div className="seg" role="group" aria-label="Printed by filter" style={{ marginTop: 6 }}>
+            <button
+              type="button"
+              className={query.printed_by === "me" ? "on" : ""}
+              aria-pressed={query.printed_by === "me"}
+              onClick={() => onChange({ printed_by: "me" })}
+            >
+              By me
+            </button>
+            <button
+              type="button"
+              className={query.printed_by !== "me" ? "on" : ""}
+              aria-pressed={query.printed_by !== "me"}
+              onClick={() => onChange({ printed_by: undefined })}
+            >
+              By anyone
+            </button>
+          </div>
+        )}
       </div>
 
       <div>

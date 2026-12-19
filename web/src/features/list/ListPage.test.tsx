@@ -5,6 +5,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
 import type { ModelSummary } from "../../api/types";
+import { adminUser, sessionJson, standardUser } from "../../test/session";
+import { saveView } from "./savedView";
 import { ListPage } from "./ListPage";
 
 const presentModel: ModelSummary = {
@@ -42,7 +44,7 @@ function LocationProbe() {
 
 function renderList(initialEntry = "/") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const utils = render(
     <QueryClientProvider client={qc}>
       <ApiClientProvider initialBase="">
         <MemoryRouter initialEntries={[initialEntry]}>
@@ -52,10 +54,15 @@ function renderList(initialEntry = "/") {
       </ApiClientProvider>
     </QueryClientProvider>
   );
+  return { ...utils, qc };
 }
 
-function stubListApis(itemsByStatus: { present: ModelSummary[]; missing: ModelSummary[] }) {
+function stubListApis(
+  itemsByStatus: { present: ModelSummary[]; missing: ModelSummary[] },
+  session: () => Promise<Response> = () => Promise.resolve(sessionJson(null))
+) {
   const fetchMock = vi.fn().mockImplementation((url: string) => {
+    if (url === "/api/session") return session();
     if (url.startsWith("/api/models")) {
       const parsed = new URL(url, "http://localhost");
       const status = parsed.searchParams.get("status") ?? "present";
@@ -200,5 +207,163 @@ describe("ListPage", () => {
     expect(await screen.findByText(/No models match these filters/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Clear filters/i }));
     expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+  });
+
+  describe("printed by me and saved views", () => {
+    const modelCalls = (fm: ReturnType<typeof vi.fn>) =>
+      fm.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith("/api/models?"));
+    const loc = () => screen.getByTestId("location").textContent ?? "";
+
+    it("logged out has no By me row", async () => {
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?printed=true");
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "By me" })).not.toBeInTheDocument();
+    });
+
+    it("logged in with Printed shows By me and requests printed_by=me", async () => {
+      const fm = stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/?printed=true");
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "By me" }));
+      await waitFor(() => expect(loc()).toContain("printed_by=me"));
+      await waitFor(() =>
+        expect(modelCalls(fm).some((u) => u.includes("printed_by=me"))).toBe(true)
+      );
+      // All hides the row and drops the parameter.
+      await user.click(screen.getByRole("button", { name: "All" }));
+      await waitFor(() => expect(loc()).not.toContain("printed"));
+      expect(screen.queryByRole("button", { name: "By me" })).not.toBeInTheDocument();
+    });
+
+    it("logged in with no printed filter hides the By me row", async () => {
+      stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/");
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "By me" })).not.toBeInTheDocument();
+    });
+
+    it("restores the saved view on an empty URL", async () => {
+      saveView(2, { sort: "name", view: "table", tags: ["articulated"] });
+      stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/");
+      await waitFor(() => {
+        expect(loc()).toContain("tags=articulated");
+        expect(loc()).toContain("sort=name");
+      });
+      await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
+    });
+
+    it("restores after a late session resolve", async () => {
+      saveView(2, { tags: ["articulated"] });
+      let resolve!: (r: Response) => void;
+      stubListApis(
+        { present: [presentModel], missing: [] },
+        () => new Promise<Response>((r) => (resolve = r))
+      );
+      renderList("/");
+      expect(loc()).toBe("");
+      resolve(sessionJson(standardUser));
+      await waitFor(() => expect(loc()).toContain("tags=articulated"));
+    });
+
+    it("does not override a URL with a query", async () => {
+      saveView(2, { tags: ["rare"], sort: "name" });
+      stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/?tags=articulated");
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(loc()).toBe("?tags=articulated");
+      expect(window.localStorage.getItem("modelshelf.listState.2")).toContain("rare");
+    });
+
+    it("saves a changed filter for the logged-in user", async () => {
+      stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/?sort=size");
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^articulated/i }));
+      await waitFor(() => {
+        const saved = JSON.parse(window.localStorage.getItem("modelshelf.listState.2") ?? "{}");
+        expect(saved.tags).toEqual(["articulated"]);
+        expect(saved.sort).toBe("size");
+      });
+      await user.click(screen.getByRole("button", { name: /Table/i }));
+      await waitFor(() => {
+        const saved = JSON.parse(window.localStorage.getItem("modelshelf.listState.2") ?? "{}");
+        expect(saved.view).toBe("table");
+      });
+      expect(window.localStorage.getItem("modelshelf.view")).toBeNull();
+    });
+
+    it("does not overwrite the saved view with defaults before restoring", async () => {
+      saveView(2, { tags: ["articulated"] });
+      stubListApis({ present: [presentModel], missing: [] }, () =>
+        Promise.resolve(sessionJson(standardUser))
+      );
+      renderList("/");
+      await waitFor(() => expect(loc()).toContain("tags=articulated"));
+      expect(JSON.parse(window.localStorage.getItem("modelshelf.listState.2") ?? "{}").tags).toEqual([
+        "articulated",
+      ]);
+    });
+
+    it("login on an empty URL restores the saved view", async () => {
+      saveView(1, { tags: ["articulated"] });
+      let current: () => Response = () => sessionJson(null);
+      stubListApis({ present: [presentModel], missing: [] }, () => Promise.resolve(current()));
+      const { qc } = renderList("/");
+      await screen.findByText("Articulated Dragon");
+      expect(loc()).toBe("");
+      current = () => sessionJson(adminUser);
+      await qc.invalidateQueries({ queryKey: ["session"] });
+      await waitFor(() => expect(loc()).toContain("tags=articulated"));
+    });
+
+    it("login on a filtered URL does not replace it", async () => {
+      saveView(1, { tags: ["articulated"] });
+      let current: () => Response = () => sessionJson(null);
+      stubListApis({ present: [presentModel], missing: [] }, () => Promise.resolve(current()));
+      const { qc } = renderList("/?tags=rare");
+      await screen.findByText(/No models match/);
+      current = () => sessionJson(adminUser);
+      await qc.invalidateQueries({ queryKey: ["session"] });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(loc()).toBe("?tags=rare");
+    });
+
+    it("logged-out printed_by=me link drops the parameter once the session resolves", async () => {
+      const fm = stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?printed=true&printed_by=me&page=2");
+      await waitFor(() => expect(loc()).toBe("?printed=true&page=2"));
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      expect(modelCalls(fm).every((u) => !u.includes("printed_by"))).toBe(true);
+    });
+
+    it("keeps printed_by=me for a logged-in user while the session loads", async () => {
+      let resolve!: (r: Response) => void;
+      const fm = stubListApis(
+        { present: [presentModel], missing: [] },
+        () => new Promise<Response>((r) => (resolve = r))
+      );
+      renderList("/?printed=true&printed_by=me");
+      await new Promise((r) => setTimeout(r, 30));
+      expect(loc()).toBe("?printed=true&printed_by=me");
+      expect(modelCalls(fm)).toHaveLength(0);
+      resolve(sessionJson(standardUser));
+      await waitFor(() =>
+        expect(modelCalls(fm).some((u) => u.includes("printed_by=me"))).toBe(true)
+      );
+      expect(loc()).toContain("printed_by=me");
+    });
   });
 });

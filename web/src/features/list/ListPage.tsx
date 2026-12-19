@@ -1,12 +1,14 @@
-import { useCallback, useState } from "react";
-import { useModels } from "../../api/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useModels, useSession } from "../../api/hooks";
 import type { ListModelsQuery } from "../../api/types";
 import { FilterRail } from "./FilterRail";
 import { MissingBanner } from "./MissingBanner";
 import { ModelGrid } from "./ModelGrid";
 import { ModelTable } from "./ModelTable";
 import { TopBar } from "./TopBar";
-import { useListState } from "./useListState";
+import { loadView, saveView } from "./savedView";
+import { searchForView, useListState } from "./useListState";
 
 const VIEW_KEY = "modelshelf.view";
 type ViewMode = "grid" | "table";
@@ -29,12 +31,82 @@ function saveViewMode(mode: ViewMode): void {
 
 export function ListPage() {
   const { query, set, clear } = useListState();
-  const [view, setView] = useState<ViewMode>(readViewMode);
-  const models = useModels(query);
+  const session = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const resolved = session.data !== undefined;
+  const userId = session.data?.user?.id;
+  // View mode: the user's pick wins, then their saved mode, then the global key.
+  const [globalView, setGlobalView] = useState<ViewMode>(readViewMode);
+  const [pick, setPick] = useState<{ userId?: number; mode: ViewMode } | null>(null);
+  const savedMode = useMemo(
+    () => (userId === undefined ? undefined : loadView(userId)?.view),
+    [userId]
+  );
+  const view = (pick?.userId === userId ? pick?.mode : undefined) ?? savedMode ?? globalView;
+  // User id the restore decision was last made for; null while logged out.
+  const decidedFor = useRef<number | null>(null);
+  // Set once the logged-in user changes a saved field; reset per user.
+  const dirty = useRef(false);
+
+  // Restore once per user, when their id becomes known, and only onto an
+  // empty query string. A URL with a query always wins.
+  useEffect(() => {
+    if (userId === undefined) {
+      decidedFor.current = null;
+      dirty.current = false;
+      return;
+    }
+    if (decidedFor.current === userId) return;
+    decidedFor.current = userId;
+    dirty.current = false;
+    const saved = loadView(userId);
+    if (!saved) return;
+    if (location.search !== "") return;
+    const search = searchForView(saved);
+    if (search !== "") navigate({ pathname: location.pathname, search }, { replace: true });
+  }, [userId, location.search, location.pathname, navigate]);
+
+  // A link to "printed by me" means nothing logged out: drop it, but only
+  // once the session is known so a logged-in user's link survives loading.
+  useEffect(() => {
+    if (resolved && userId === undefined && query.printed_by) {
+      set({ printed_by: undefined, page: query.page }, { replace: true });
+    }
+  }, [resolved, userId, query.printed_by, query.page, set]);
+
+  useEffect(() => {
+    if (userId === undefined || decidedFor.current !== userId || !dirty.current) return;
+    saveView(userId, {
+      sort: query.sort,
+      view,
+      library: query.library,
+      folder: query.folder,
+      tags: query.tags,
+      printed: query.printed,
+      printed_by: query.printed_by,
+    });
+  }, [userId, view, query]);
+
+  const apiQuery = userId === undefined ? { ...query, printed_by: undefined } : query;
+  const models = useModels(apiQuery, resolved || query.printed_by === undefined);
+
+  const setFilter = useCallback(
+    (patch: Partial<ListModelsQuery>) => {
+      dirty.current = true;
+      set(patch);
+    },
+    [set]
+  );
 
   const handleView = (next: ViewMode) => {
-    setView(next);
-    saveViewMode(next);
+    setPick({ userId, mode: next });
+    if (userId === undefined) {
+      setGlobalView(next);
+      saveViewMode(next);
+    } else {
+      dirty.current = true;
+    }
   };
 
   const handleSearchChange = useCallback(
@@ -54,7 +126,7 @@ export function ListPage() {
         <TopBar search={query.q ?? ""} onSearchChange={handleSearchChange} />
         <MissingBanner />
         <div className="body-layout">
-          <FilterRail query={query} onChange={set} />
+          <FilterRail query={query} onChange={setFilter} loggedIn={userId !== undefined} />
           <main className="main-pane">
             <div className="toolbar">
               <span className="mono">
@@ -69,7 +141,7 @@ export function ListPage() {
                     className="input"
                     aria-label="Sort models"
                     value={query.sort ?? "-added"}
-                    onChange={(e) => set({ sort: e.target.value as ListModelsQuery["sort"] })}
+                    onChange={(e) => setFilter({ sort: e.target.value as ListModelsQuery["sort"] })}
                   >
                     <option value="-added">Newest first</option>
                     <option value="added">Oldest first</option>
