@@ -100,16 +100,11 @@ describe("SettingsPage", () => {
             headers: { "Content-Type": "application/json" },
           });
         }
-        return new Response("{}", {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
+        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
       })
     );
 
-    const qc = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
         <ApiClientProvider initialBase="">
@@ -232,5 +227,25 @@ describe("SettingsPage", () => {
     const toggle = await screen.findByLabelText(/Allow sign-up from the login popup/);
     expect(toggle).toBeDisabled();
     expect(screen.getAllByText("Set by environment").length).toBeGreaterThan(0);
+  });
+
+  it("shows the sign-up switch's own save error without touching Save settings", async () => {
+    renderAt((url, init) => {
+      if (url === "/api/session") return sessionJson(adminUser);
+      if (url === "/api/users") return json({ users: [adminUser] });
+      if (url === "/api/settings" && init?.method === "PUT") {
+        return json({ error: { code: "conflict", message: "allow_signup is set by environment" } }, 409);
+      }
+      if (url === "/api/settings") return json(settingsBody);
+      if (url === "/api/libraries") return json({ libraries: [] });
+      return json({});
+    });
+    const user = userEvent.setup();
+    const toggle = await screen.findByLabelText(/Allow sign-up from the login popup/);
+    await user.click(toggle);
+    expect(await screen.findByText("allow_signup is set by environment")).toBeInTheDocument();
+    expect(toggle).not.toBeChecked();
+    expect(toggle).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save settings" })).not.toBeDisabled();
   });
 });

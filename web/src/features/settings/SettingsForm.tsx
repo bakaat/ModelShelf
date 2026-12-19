@@ -6,6 +6,7 @@ export interface SettingsFormProps {
   locked: Record<string, boolean>;
   onChange: (next: SettingsValues) => void;
   section?: "all" | "scanning" | "access" | "signup";
+  disabled?: boolean;
 }
 
 export function unlockedSettingsPatch(
@@ -43,6 +44,7 @@ export function SettingsForm({
   locked,
   onChange,
   section = "all",
+  disabled = false,
 }: SettingsFormProps) {
   const [workersText, setWorkersText] = useState(() => String(value.scan_workers));
   const [previewText, setPreviewText] = useState(() => String(value.preview_max_mb));
@@ -208,7 +210,7 @@ export function SettingsForm({
           <input
             type="checkbox"
             checked={value.allow_signup}
-            disabled={Boolean(locked.allow_signup)}
+            disabled={disabled || Boolean(locked.allow_signup)}
             onChange={(e) => onChange({ ...value, allow_signup: e.target.checked })}
           />
           <span>Allow sign-up from the login popup</span>

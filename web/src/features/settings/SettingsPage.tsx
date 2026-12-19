@@ -15,6 +15,8 @@ function AdminSections({ self }: { self: User }) {
   const { base, resetApiBase } = useApi();
   const settingsQuery = useSettings();
   const updateSettings = useUpdateSettings();
+  // The sign-up switch saves on its own, apart from the Save settings form.
+  const signupUpdate = useUpdateSettings();
 
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -90,8 +92,16 @@ function AdminSections({ self }: { self: User }) {
             value={settingsQuery.data.values}
             locked={settingsQuery.data.locked}
             section="signup"
-            onChange={(next) => updateSettings.mutate({ allow_signup: next.allow_signup })}
+            disabled={signupUpdate.isPending}
+            onChange={(next) => signupUpdate.mutate({ allow_signup: next.allow_signup })}
           />
+          {signupUpdate.isError && (
+            <div className="alert-error" role="alert">
+              {signupUpdate.error instanceof Error
+                ? signupUpdate.error.message
+                : "Could not save sign-up setting"}
+            </div>
+          )}
         </section>
       )}
 

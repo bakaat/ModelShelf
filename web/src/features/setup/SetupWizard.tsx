@@ -3,7 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { useApi } from "../../api/context";
 import { useCompleteSetup, useHealth, useLibraries, useMounts, useSettings } from "../../api/hooks";
 import type { SettingsValues } from "../../api/types";
-import { formatLibraryError, LibraryManager, type WizardLibrary } from "../settings/LibraryManager";
+import {
+  formatLibraryError,
+  LibraryManager,
+  type WizardLibrary,
+} from "../settings/LibraryManager";
 import { SettingsForm, unlockedSettingsPatch } from "../settings/SettingsForm";
 import { EMPTY_OWNER, OwnerStep, ownerValid, type OwnerDraft } from "./OwnerStep";
 
@@ -36,7 +40,11 @@ export function SetupWizard() {
 
   if (settingsQuery.data && !draft) {
     const vals = settingsQuery.data.values;
-    if (crossOrigin && !settingsQuery.data.locked.cors_origins && vals.cors_origins.length === 0) {
+    if (
+      crossOrigin &&
+      !settingsQuery.data.locked.cors_origins &&
+      vals.cors_origins.length === 0
+    ) {
       setDraft({ ...vals, cors_origins: [window.location.origin] });
     } else {
       setDraft(vals);
@@ -202,9 +210,9 @@ export function SetupWizard() {
               !locked.cors_origins &&
               !draft.cors_origins.includes(window.location.origin) && (
                 <div className="alert-warn" role="alert">
-                  The API is on a different origin than this page ({window.location.origin}).
-                  Include <span className="mono">{window.location.origin}</span> in Allowed CORS
-                  origins or writes will be blocked after setup finishes.
+                  The API is on a different origin than this page ({window.location.origin}). Include{" "}
+                  <span className="mono">{window.location.origin}</span> in Allowed CORS origins or
+                  writes will be blocked after setup finishes.
                 </div>
               )}
             <SettingsForm value={draft} locked={locked} onChange={setDraft} section="access" />
