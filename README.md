@@ -1,4 +1,4 @@
-<h1>
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/web/logo-horizontal-dark.png">
     <img src="assets/web/logo-horizontal-light.png" alt="Model Shelf" width="420">
