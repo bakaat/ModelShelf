@@ -169,6 +169,7 @@ export function useCompleteSetup() {
         prev ? { ...prev, setup_completed: true } : prev
       );
       await qc.invalidateQueries({ queryKey: ["health"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.session() });
       void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
       void qc.invalidateQueries({ queryKey: queryKeys.settings() });
       void qc.invalidateQueries({ queryKey: queryKeys.scanStatus() });

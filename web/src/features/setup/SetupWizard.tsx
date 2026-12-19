@@ -1,16 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "../../api/context";
-import { useCompleteSetup, useMounts, useSettings } from "../../api/hooks";
+import { useCompleteSetup, useHealth, useLibraries, useMounts, useSettings } from "../../api/hooks";
 import type { SettingsValues } from "../../api/types";
-import {
-  formatLibraryError,
-  LibraryManager,
-  type WizardLibrary,
-} from "../settings/LibraryManager";
+import { formatLibraryError, LibraryManager, type WizardLibrary } from "../settings/LibraryManager";
 import { SettingsForm, unlockedSettingsPatch } from "../settings/SettingsForm";
+import { EMPTY_OWNER, OwnerStep, ownerValid, type OwnerDraft } from "./OwnerStep";
 
-const STEPS = ["Check", "Libraries", "Scanning", "Access"] as const;
+type StepName = "Check" | "Owner" | "Libraries" | "Scanning" | "Access";
 
 export function SetupWizard() {
   const navigate = useNavigate();
@@ -18,8 +15,12 @@ export function SetupWizard() {
   const settingsQuery = useSettings();
   const rootMounts = useMounts("");
   const completeSetup = useCompleteSetup();
+  const upgrade = useHealth().data?.upgrade === true;
+  const existing = useLibraries(upgrade);
+  const existingLibraries = (existing.data ?? []).filter((l) => l.state === "active");
 
   const [step, setStep] = useState(0);
+  const [owner, setOwner] = useState<OwnerDraft>(EMPTY_OWNER);
   const [libraries, setLibraries] = useState<WizardLibrary[]>([]);
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,11 +36,7 @@ export function SetupWizard() {
 
   if (settingsQuery.data && !draft) {
     const vals = settingsQuery.data.values;
-    if (
-      crossOrigin &&
-      !settingsQuery.data.locked.cors_origins &&
-      vals.cors_origins.length === 0
-    ) {
+    if (crossOrigin && !settingsQuery.data.locked.cors_origins && vals.cors_origins.length === 0) {
       setDraft({ ...vals, cors_origins: [window.location.origin] });
     } else {
       setDraft(vals);
@@ -72,7 +69,15 @@ export function SetupWizard() {
   }
 
   const locked = settingsQuery.data.locked;
-  const canAdvance = step !== 1 || libraries.length > 0;
+  // Upgrade setup keeps its libraries, so Scanning only matters for new ones.
+  const steps: StepName[] =
+    upgrade && libraries.length === 0
+      ? ["Check", "Owner", "Libraries", "Access"]
+      : ["Check", "Owner", "Libraries", "Scanning", "Access"];
+  const current = steps[step];
+  const librariesOk = upgrade || libraries.length > 0;
+  const canAdvance =
+    current === "Owner" ? ownerValid(owner) : current === "Libraries" ? librariesOk : true;
 
   const handleFinish = async () => {
     setError(null);
@@ -80,6 +85,11 @@ export function SetupWizard() {
       await completeSetup.mutateAsync({
         settings: unlockedSettingsPatch(draft, locked),
         libraries: libraries.map((l) => ({ path: l.path, label: l.label })),
+        owner: {
+          username: owner.username,
+          name: owner.name.trim() || undefined,
+          pin: owner.pin,
+        },
       });
       navigate("/", { replace: true });
     } catch (err) {
@@ -90,14 +100,23 @@ export function SetupWizard() {
   return (
     <main className="gate-shell">
       <section className="gate-card" style={{ maxWidth: 680 }}>
-        <h1>Model Shelf Setup</h1>
+        <picture style={{ display: "block", textAlign: "center" }}>
+          <source srcSet="/logo-horizontal-dark.svg" media="(prefers-color-scheme: dark)" />
+          <img
+            src="/logo-horizontal-light.svg"
+            alt="Model Shelf"
+            width={320}
+            style={{ maxWidth: "100%", height: "auto" }}
+          />
+        </picture>
+        <h1 style={{ fontSize: 18, textAlign: "center", margin: 0 }}>Setup</h1>
 
         <ol
           className="row"
           style={{ listStyle: "none", margin: 0, padding: 0, gap: 6 }}
           aria-label="Setup steps"
         >
-          {STEPS.map((title, idx) => (
+          {steps.map((title, idx) => (
             <li
               key={title}
               className="badge"
@@ -119,7 +138,7 @@ export function SetupWizard() {
           </div>
         )}
 
-        {step === 0 && (
+        {current === "Check" && (
           <div className="stack">
             <div className="alert-ok">Database connected and ready.</div>
             <dl
@@ -156,33 +175,36 @@ export function SetupWizard() {
           </div>
         )}
 
-        {step === 1 && (
+        {current === "Owner" && <OwnerStep value={owner} onChange={setOwner} />}
+
+        {current === "Libraries" && (
           <div className="stack">
             <p className="muted">
-              Choose at least one folder under{" "}
+              {upgrade ? "Add more folders under" : "Choose at least one folder under"}{" "}
               <span className="mono">{settingsQuery.data.mount_base}</span> to scan as a library.
             </p>
             <LibraryManager
               mode="wizard"
               wizardLibraries={libraries}
+              existingLibraries={existingLibraries}
               onWizardChange={setLibraries}
             />
           </div>
         )}
 
-        {step === 2 && (
+        {current === "Scanning" && (
           <SettingsForm value={draft} locked={locked} onChange={setDraft} section="scanning" />
         )}
 
-        {step === 3 && (
+        {current === "Access" && (
           <div className="stack">
             {crossOrigin &&
               !locked.cors_origins &&
               !draft.cors_origins.includes(window.location.origin) && (
                 <div className="alert-warn" role="alert">
-                  The API is on a different origin than this page ({window.location.origin}). Include{" "}
-                  <span className="mono">{window.location.origin}</span> in Allowed CORS origins or
-                  writes will be blocked after setup finishes.
+                  The API is on a different origin than this page ({window.location.origin}).
+                  Include <span className="mono">{window.location.origin}</span> in Allowed CORS
+                  origins or writes will be blocked after setup finishes.
                 </div>
               )}
             <SettingsForm value={draft} locked={locked} onChange={setDraft} section="access" />
@@ -200,7 +222,7 @@ export function SetupWizard() {
           >
             Back
           </button>
-          {step < STEPS.length - 1 ? (
+          {step < steps.length - 1 ? (
             <button
               type="button"
               className="primary"
@@ -216,7 +238,7 @@ export function SetupWizard() {
             <button
               type="button"
               className="primary"
-              disabled={completeSetup.isPending || libraries.length === 0}
+              disabled={completeSetup.isPending || !librariesOk || !ownerValid(owner)}
               onClick={() => void handleFinish()}
             >
               {completeSetup.isPending ? "Saving…" : "Finish"}

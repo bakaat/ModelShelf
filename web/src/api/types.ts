@@ -166,8 +166,7 @@ export interface MissingItem {
 }
 
 export interface SetupPayload {
-  // Optional only until the setup wizard collects it (later task); the api requires it.
-  owner?: { username: string; name?: string; pin: string };
+  owner: { username: string; name?: string; pin: string };
   settings: Partial<SettingsValues>;
   libraries: Array<{ path: string; label?: string }>;
 }

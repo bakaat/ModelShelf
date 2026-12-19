@@ -19,6 +19,8 @@ export interface WizardLibrary {
 export interface LibraryManagerProps {
   mode: "wizard" | "settings";
   wizardLibraries?: WizardLibrary[];
+  // Upgrade setup: libraries that already exist; shown, never removable here.
+  existingLibraries?: Library[];
   onWizardChange?: (libs: WizardLibrary[]) => void;
 }
 
@@ -42,6 +44,7 @@ export function formatLibraryError(err: unknown): string {
 export function LibraryManager({
   mode,
   wizardLibraries = [],
+  existingLibraries = [],
   onWizardChange,
 }: LibraryManagerProps) {
   const [showPicker, setShowPicker] = useState(mode === "wizard");
@@ -63,7 +66,10 @@ export function LibraryManager({
   if (mode === "wizard") {
     const handleWizardPick = (path: string) => {
       setError(null);
-      const conflict = wizardLibraries.find((l) => pathsOverlap(l.path, path));
+      const conflict = [
+        ...existingLibraries.map((l) => ({ path: l.rel_path, label: l.label })),
+        ...wizardLibraries,
+      ].find((l) => pathsOverlap(l.path, path));
       if (conflict) {
         setError(`This folder overlaps the library “${conflict.label || conflict.path}”.`);
         return;
@@ -80,8 +86,33 @@ export function LibraryManager({
         )}
         <FolderPicker
           onPick={handleWizardPick}
-          selectedPaths={wizardLibraries.map((l) => l.path)}
+          selectedPaths={[
+            ...existingLibraries.map((l) => l.rel_path),
+            ...wizardLibraries.map((l) => l.path),
+          ]}
         />
+        {existingLibraries.length > 0 && (
+          <div className="stack" style={{ gap: 8 }}>
+            <strong>Existing libraries ({existingLibraries.length})</strong>
+            {existingLibraries.map((lib) => (
+              <div
+                key={lib.id}
+                className="stack"
+                style={{
+                  gap: 2,
+                  padding: "8px 10px",
+                  border: "1px solid var(--line)",
+                  borderRadius: 6,
+                }}
+              >
+                <span>{lib.label || lib.rel_path}</span>
+                <span className="mono muted" style={{ fontSize: 12 }}>
+                  /{lib.rel_path} · {lib.model_count} models
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         {wizardLibraries.length > 0 && (
           <div className="stack" style={{ gap: 8 }}>
             <strong>Selected libraries ({wizardLibraries.length})</strong>
