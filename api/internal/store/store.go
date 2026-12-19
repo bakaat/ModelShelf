@@ -17,4 +17,6 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrNotCoverImage means the file is not an image of that model.
 	ErrNotCoverImage = errors.New("file is not an image of this model")
+	// ErrUsernameTaken means another user already has that username (any case).
+	ErrUsernameTaken = errors.New("username taken")
 )
