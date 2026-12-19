@@ -5,7 +5,9 @@
   </picture>
 </h1>
 
-Self-hosted catalogue and browser for 3D-printing model libraries (STL and OBJ models, zip archives, render images, and videos) stored on a NAS or local disk.
+Self-hosted, read-only catalogue and browser for 3D-printing model libraries (STL and OBJ models, zip archives, render images, and videos) stored on a NAS or local disk.
+
+<img width="1596" height="829" alt="Screenshot_20261219_091402" src="https://github.com/user-attachments/assets/2faddb58-d7af-4681-9ca3-c3ab1d5d3901" />
 
 ## Key principles
 
