@@ -17,8 +17,9 @@ import (
 // another api replica apply without a restart.
 const originTTL = 30 * time.Second
 
-// originCache holds the allowed CORS origins, lowercased. Empty means any
-// origin is allowed (bootstrap: nothing saved and no CORS_ORIGINS env).
+// originCache holds the allowed CORS origins, lowercased. Empty means
+// nothing is configured (nothing saved and no CORS_ORIGINS env): any origin
+// is allowed only while setup is needed.
 type originCache struct {
 	mu      sync.Mutex
 	loaded  bool
@@ -58,18 +59,24 @@ func (s *server) allowedOrigins(ctx context.Context) []string {
 	return c.origins
 }
 
+// originAllowed decides whether origin may read responses. It reads the list
+// once: a non-empty list must contain origin; an empty list allows any origin
+// only while setup is needed (NPM-mode wizard), or while the database is down
+// so the UI can show the database screen.
 func (s *server) originAllowed(ctx context.Context, origin string) bool {
 	list := s.allowedOrigins(ctx)
-	if len(list) == 0 {
+	if len(list) > 0 {
+		return slices.Contains(list, settings.CanonOrigin(origin))
+	}
+	if !s.dbReady() {
 		return true
 	}
-	o := settings.CanonOrigin(origin)
-	for _, a := range list {
-		if a == o {
-			return true
-		}
+	needed, err := s.setupNeeded(ctx)
+	if err != nil {
+		s.Log.Warn("origin check: read setup state", "err", err)
+		return false
 	}
-	return false
+	return needed
 }
 
 // msgOriginNotAllowed answers a cross-origin write from an origin that is
@@ -131,7 +138,7 @@ func safeMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
-// cors echoes allowed origins (with credentials when configured), answers preflights 204 and
+// cors echoes allowed origins (with credentials), answers preflights 204 and
 // rejects writes from origins that are not allowed.
 func (s *server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -143,11 +150,11 @@ func (s *server) cors(next http.Handler) http.Handler {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", origin)
 				h.Set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges")
-				// Credentials only for explicitly configured origins; the
-				// bootstrap "any origin" mode never combines with them.
-				if len(s.allowedOrigins(r.Context())) > 0 {
-					h.Set("Access-Control-Allow-Credentials", "true")
-				}
+				// The web client always sends credentials, and the browser
+				// rejects a response (and its preflight) without this. Safe
+				// even for the any-origin echo: that only happens while
+				// setup is needed, when no account can hold a session.
+				h.Set("Access-Control-Allow-Credentials", "true")
 				if preflight {
 					h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 					h.Set("Access-Control-Allow-Headers", "Content-Type")

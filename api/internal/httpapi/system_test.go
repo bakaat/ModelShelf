@@ -432,14 +432,14 @@ func TestCrossOriginWriteBlocked(t *testing.T) {
 	wantStatus(t, e.do(t, "POST", url, nil, "Origin", "https://models.lan"), http.StatusNoContent, "")
 }
 
-// A refused write from an origin that may still read (no origins
-// configured, setup done) carries ACAO, so the SPA can read the 403.
-func TestCrossOriginWriteRefusalReadable(t *testing.T) {
+// With nothing configured and setup done, an unknown origin is refused and,
+// by R10, may not read the 403 either.
+func TestCrossOriginWriteRefusalUnreadableAfterSetup(t *testing.T) {
 	e := newEnv(t, nil)
 	e.completeSetup(t)
 	rec := e.do(t, "POST", "/api/scan", nil, "Origin", "https://nas.lan")
 	wantStatus(t, rec, http.StatusForbidden, "origin_not_allowed")
-	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://nas.lan" {
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("ACAO %q", got)
 	}
 	if rec.Header().Get("Vary") != "Origin" {
@@ -695,7 +695,7 @@ func TestCORSBootstrapDuringUpgrade(t *testing.T) {
 	e.completeSetup(t)
 	e.clearOwner(t)
 	body := map[string]any{"owner": map[string]any{"username": "boss", "pin": "4321"}}
-	// Refused by the origin check would be 403 forbidden; a different status
+	// Refused by the origin check would be 403 origin_not_allowed; a different status
 	// means the check let the request through.
 	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"owner": map[string]any{"username": "bad name", "pin": "4321"}},
 		"Origin", "https://nas.lan"), http.StatusBadRequest, "bad_request")
@@ -709,8 +709,9 @@ func TestCORSCredentialsOnlyForConfiguredOrigins(t *testing.T) {
 		h := e.do(t, "GET", "/api/health", nil, "Origin", origin).Header()
 		return h.Get("Access-Control-Allow-Origin"), h.Get("Access-Control-Allow-Credentials")
 	}
-	// Bootstrap: any origin, never with credentials.
-	if o, c := creds("https://anything.example"); o != "https://anything.example" || c != "" {
+	// Bootstrap (setup needed, nothing configured): any origin, with credentials,
+	// because the browser client always sends them.
+	if o, c := creds("https://anything.example"); o != "https://anything.example" || c != "true" {
 		t.Fatalf("bootstrap ACAO %q credentials %q", o, c)
 	}
 	wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"cors_origins": []string{"https://models.lan"}}), http.StatusOK, "")
@@ -722,6 +723,30 @@ func TestCORSCredentialsOnlyForConfiguredOrigins(t *testing.T) {
 	}
 	if c := e.do(t, "GET", "/api/health", nil).Header().Get("Access-Control-Allow-Credentials"); c != "" {
 		t.Fatalf("no-origin credentials %q", c)
+	}
+}
+
+func TestCORSBootstrapPreflightAllowsCredentials(t *testing.T) {
+	e := newEnv(t, nil)
+	rec := e.doAnon(t, "OPTIONS", "/api/setup", nil, "Origin", "http://other.example",
+		"Access-Control-Request-Method", "POST", "Access-Control-Request-Headers", "content-type")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("preflight status %d", rec.Code)
+	}
+	h := rec.Header()
+	if h.Get("Access-Control-Allow-Origin") != "http://other.example" || h.Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatalf("ACAO %q ACAC %q", h.Get("Access-Control-Allow-Origin"), h.Get("Access-Control-Allow-Credentials"))
+	}
+}
+
+func TestCORSAfterSetupEmptyListRefusesUnknownOrigin(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints")
+	e.addLibrary(t, "prints")
+	e.completeSetup(t)
+	h := e.do(t, "GET", "/api/health", nil, "Origin", "https://evil.example").Header()
+	if h.Get("Access-Control-Allow-Origin") != "" || h.Get("Access-Control-Allow-Credentials") != "" {
+		t.Fatalf("ACAO %q ACAC %q", h.Get("Access-Control-Allow-Origin"), h.Get("Access-Control-Allow-Credentials"))
 	}
 }
 
