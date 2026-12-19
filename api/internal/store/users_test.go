@@ -149,6 +149,50 @@ func TestClaimOwnerInsertsWhenRow1Gone(t *testing.T) {
 	}
 }
 
+func claim(t *testing.T, s *Store, username, hash string) error {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := s.ClaimOwner(ctx, tx, username, "", hash); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func TestClaimOwnerTwiceRefused(t *testing.T) {
+	s, ctx := newStore(t), context.Background()
+	if err := claim(t, s, "Ann", "h1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := claim(t, s, "Bob", "h2"); !errors.Is(err, ErrOwnerExists) {
+		t.Fatalf("second claim: %v", err)
+	}
+	u, hash, err := s.UserByUsername(ctx, "Ann")
+	if err != nil || u.ID != 1 || hash != "h1" || !u.IsOwner {
+		t.Fatalf("row 1 changed: %+v %q %v", u, hash, err)
+	}
+	if _, _, err := s.UserByUsername(ctx, "Bob"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Bob exists: %v", err)
+	}
+}
+
+func TestClaimOwnerRefusedWhenAnotherRowIsOwner(t *testing.T) {
+	s, ctx := newStore(t), context.Background()
+	if _, err := s.Pool.Exec(ctx, `insert into users (username, password_hash, is_admin, is_owner) values ('boss', 'h', true, true)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := claim(t, s, "Ann", "h2"); !errors.Is(err, ErrOwnerExists) {
+		t.Fatalf("claim: %v", err)
+	}
+	if u, _, err := s.UserByUsername(ctx, "Local"); err != nil || u.IsOwner {
+		t.Fatalf("row 1 changed: %+v %v", u, err)
+	}
+}
+
 func TestListUsersOwnerFirst(t *testing.T) {
 	s, ctx := newStore(t), context.Background()
 	s.CreateUser(ctx, "zed", "", "h", false)

@@ -37,11 +37,20 @@ func scanUser(row pgx.Row, extra ...any) (User, error) {
 	return u, err
 }
 
-// mapUserErr turns a username unique violation into ErrUsernameTaken.
+// ErrOwnerExists means an owner already exists (the users_one_owner index).
+var ErrOwnerExists = errors.New("an owner already exists")
+
+// mapUserErr turns the username and one-owner unique violations into
+// ErrUsernameTaken and ErrOwnerExists.
 func mapUserErr(err error) error {
 	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "users_username_key" {
-		return ErrUsernameTaken
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		switch pe.ConstraintName {
+		case "users_username_key":
+			return ErrUsernameTaken
+		case "users_one_owner":
+			return ErrOwnerExists
+		}
 	}
 	return err
 }
@@ -134,11 +143,13 @@ func (s *Store) OwnerExists(ctx context.Context) (bool, error) {
 
 // ClaimOwner makes the owner inside tx. It reuses row 1 (the pre-accounts
 // "Local" user, keeping its prints) and inserts a new row when that is gone.
+// It never overwrites an existing owner: ErrOwnerExists instead, even when
+// two claims race (the second one's update re-checks "not is_owner").
 func (s *Store) ClaimOwner(ctx context.Context, tx pgx.Tx, username, name, pinHash string) (User, error) {
 	u, err := scanUser(tx.QueryRow(ctx,
 		`update users set username = $1, name = nullif($2, ''), password_hash = $3,
 			is_admin = true, is_owner = true
-		where id = 1 returning `+userCols, username, name, pinHash))
+		where id = 1 and not is_owner returning `+userCols, username, name, pinHash))
 	if errors.Is(err, ErrNotFound) {
 		u, err = scanUser(tx.QueryRow(ctx,
 			`insert into users (username, name, password_hash, is_admin, is_owner)

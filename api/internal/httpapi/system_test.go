@@ -662,15 +662,15 @@ func TestUpgradeMode(t *testing.T) {
 		"owner": map[string]any{"username": "boss", "pin": "4321"},
 	}), http.StatusCreated, "")
 	for _, c := range []struct {
-		what      string
-		q         string
-		want, got int
+		what string
+		q    string
+		want int
 	}{
-		{"users", `select count(*) from users`, users, 0},
-		{"libraries", `select count(*) from library_roots`, libs, 0},
-		{"tags", `select count(*) from tags`, tags, 0},
-		{"prints", `select count(*) from prints`, prints, 0},
-		{"models", `select count(*) from models`, models, 0},
+		{"users", `select count(*) from users`, users},
+		{"libraries", `select count(*) from library_roots`, libs},
+		{"tags", `select count(*) from tags`, tags},
+		{"prints", `select count(*) from prints`, prints},
+		{"models", `select count(*) from models`, models},
 	} {
 		if got := count(c.q); got != c.want {
 			t.Fatalf("%s: %d, was %d", c.what, got, c.want)

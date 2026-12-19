@@ -242,6 +242,10 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	u, err := s.claimOwner(ctx, body.Owner.Username, ownerName, pinHash)
+	if errors.Is(err, store.ErrOwnerExists) {
+		writeError(w, http.StatusConflict, codeConflict, "Setup is already completed")
+		return
+	}
 	if errors.Is(err, store.ErrUsernameTaken) {
 		writeError(w, http.StatusConflict, codeConflict, "Username is taken")
 		return
