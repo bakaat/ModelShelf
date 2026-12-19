@@ -92,8 +92,9 @@ describe("AccountControl and LoginDialog", () => {
     await user.type(pin, "1234");
     await user.click(screen.getByRole("button", { name: "Log in" }));
     expect(await screen.findByRole("button", { name: "Logout" })).toBeInTheDocument();
-    expect(screen.getByText(/bob ·/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "bob" })).toHaveAttribute("href", "/account");
+    // Standard users have no admin settings, so no Settings link.
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -164,6 +165,26 @@ describe("AccountControl and LoginDialog", () => {
     await waitFor(() => expect(screen.getByLabelText("path")).toHaveTextContent(/^\/$/));
   });
 
+  it("logout on /account goes to /", async () => {
+    mockApi();
+    renderControl("/account");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Login" }));
+    await user.type(screen.getByLabelText("Username"), "bob");
+    await user.type(screen.getByLabelText("PIN"), "1234");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await user.click(await screen.findByRole("button", { name: "Logout" }));
+    await waitFor(() => expect(screen.getByLabelText("path")).toHaveTextContent(/^\/$/));
+  });
+
+  it("clicking the username opens /account", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sessionJson(standardUser)));
+    renderControl();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: standardUser.username }));
+    expect(screen.getByLabelText("path")).toHaveTextContent("/account");
+  });
+
   it("forgets fields and error when closed", async () => {
     mockApi({ loginOk: false });
     renderControl();
@@ -181,7 +202,7 @@ describe("AccountControl and LoginDialog", () => {
     expect(screen.queryByText("Unknown username or PIN")).not.toBeInTheDocument();
   });
 
-  it("admin sees Settings too", async () => {
+  it("admin sees the Settings link", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sessionJson(adminUser)));
     renderControl();
     expect(await screen.findByRole("link", { name: "Settings" })).toBeInTheDocument();

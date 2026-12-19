@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { DetailsPage } from "../features/details/DetailsPage";
 import { ListPage } from "../features/list/ListPage";
 import { MissingPage } from "../features/missing/MissingPage";
+import { AccountPage } from "../features/settings/AccountPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { SetupWizard } from "../features/setup/SetupWizard";
 import { Gate } from "./gates/Gate";
@@ -30,6 +31,14 @@ export function AppRoutes() {
         element={
           <Gate>
             <SettingsPage />
+          </Gate>
+        }
+      />
+      <Route
+        path="/account"
+        element={
+          <Gate>
+            <AccountPage />
           </Gate>
         }
       />

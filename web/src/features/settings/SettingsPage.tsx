@@ -6,14 +6,13 @@ import { useApi } from "../../api/context";
 import { useSession, useSettings, useUpdateSettings } from "../../api/hooks";
 import type { SettingsValues, User } from "../../api/types";
 import { SERVER_KEY } from "../../config";
-import { AccountSection } from "./AccountSection";
 import { UsersSection } from "./UsersSection";
 import { LibraryManager } from "./LibraryManager";
 import { SettingsForm, unlockedSettingsPatch } from "./SettingsForm";
 
-type Tab = "general" | "account" | "users";
+type Tab = "general" | "users";
 
-const TAB_LABELS: Record<Tab, string> = { general: "General", account: "Account", users: "Users" };
+const TAB_LABELS: Record<Tab, string> = { general: "General", users: "Users" };
 
 function UsersTab({ self }: { self: User }) {
   const settingsQuery = useSettings();
@@ -245,8 +244,10 @@ export function SettingsPage() {
 
   if (session.isPending || !session.data) return <p className="muted">Loading…</p>;
   if (!me) return <Navigate to="/" replace />;
+  // Own-account settings live at /account; standard users have nothing else here.
+  if (!me.is_admin || params.get("tab") === "account") return <Navigate to="/account" replace />;
 
-  const tabs: Tab[] = me.is_admin ? ["general", "account", "users"] : ["account"];
+  const tabs: Tab[] = ["general", "users"];
   const requested = params.get("tab") as Tab | null;
   const tab: Tab = requested && tabs.includes(requested) ? requested : tabs[0];
 
@@ -273,44 +274,30 @@ export function SettingsPage() {
         </div>
       </header>
 
-      {tabs.length > 1 && (
-        <div role="tablist" aria-label="Settings sections" className="row" style={{ gap: 6 }}>
-          {tabs.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              id={`settings-tab-${t}`}
-              aria-selected={t === tab}
-              aria-controls="settings-panel"
-              className={t === tab ? "primary" : undefined}
-              onClick={() => setParams({ tab: t }, { replace: true })}
-            >
-              {TAB_LABELS[t]}
-            </button>
-          ))}
-        </div>
-      )}
+      <div role="tablist" aria-label="Settings sections" className="row" style={{ gap: 6 }}>
+        {tabs.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            id={`settings-tab-${t}`}
+            aria-selected={t === tab}
+            aria-controls="settings-panel"
+            className={t === tab ? "primary" : undefined}
+            onClick={() => setParams({ tab: t }, { replace: true })}
+          >
+            {TAB_LABELS[t]}
+          </button>
+        ))}
+      </div>
 
       <div
         id="settings-panel"
         className="stack"
-        {...(tabs.length > 1 && { role: "tabpanel", "aria-labelledby": `settings-tab-${tab}` })}
+        role="tabpanel"
+        aria-labelledby={`settings-tab-${tab}`}
       >
         {tab === "general" && <GeneralTab />}
-        {tab === "account" && (
-          <section
-            className="stack"
-            style={{
-              padding: 18,
-              background: "var(--surface)",
-              border: "1px solid var(--line)",
-              borderRadius: 10,
-            }}
-          >
-            <AccountSection user={me} />
-          </section>
-        )}
         {tab === "users" && <UsersTab self={me} />}
       </div>
     </div>

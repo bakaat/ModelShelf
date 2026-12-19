@@ -85,7 +85,7 @@ describe("TopBar", () => {
 
   it.each([
     ["logged out", null, false, false],
-    ["a standard user", standardUser, true, false],
+    ["a standard user", standardUser, false, false],
     ["an admin", adminUser, true, true],
   ])("for %s: Settings=%s Rescan=%s", async (_label, who, settings, rescan) => {
     vi.stubGlobal(

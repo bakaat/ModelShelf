@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogout, useSession } from "../../api/hooks";
 import { LoginDialog } from "./LoginDialog";
 
-// Settings link (logged-in users only) plus Login, or username · Logout.
+// Login, or: Settings link (admins only), username (links to /account) · Logout.
 export function AccountControl({ showSettings = true }: { showSettings?: boolean }) {
   const session = useSession();
   const logout = useLogout();
@@ -20,7 +20,7 @@ export function AccountControl({ showSettings = true }: { showSettings?: boolean
     } catch {
       return;
     }
-    if (location.pathname === "/settings") navigate("/");
+    if (location.pathname === "/settings" || location.pathname === "/account") navigate("/");
   };
 
   if (!user) {
@@ -36,13 +36,13 @@ export function AccountControl({ showSettings = true }: { showSettings?: boolean
 
   return (
     <>
-      {showSettings && (
+      {showSettings && user.is_admin && (
         <Link to="/settings" style={{ fontSize: 13, fontWeight: 500 }}>
           Settings
         </Link>
       )}
       <span style={{ fontSize: 13 }}>
-        {user.username} ·{" "}
+        <Link to="/account">{user.username}</Link> ·{" "}
         <button
           type="button"
           style={{ background: "none", border: 0, padding: 0, textDecoration: "underline", cursor: "pointer", font: "inherit" }}
