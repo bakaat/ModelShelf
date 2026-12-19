@@ -11,10 +11,12 @@ import type {
   MountsResponse,
   Page,
   ScanStatus,
+  SessionInfo,
   Settings,
   SettingsValues,
   SetupPayload,
   TagCount,
+  User,
 } from "./types";
 
 export const queryKeys = {
@@ -28,6 +30,8 @@ export const queryKeys = {
   tags: () => ["tags"] as const,
   folders: () => ["folders"] as const,
   missing: () => ["missing"] as const,
+  session: () => ["session"] as const,
+  users: () => ["users"] as const,
 };
 
 export function useHealth(options?: { pollWhenDbDown?: boolean }) {
@@ -81,9 +85,10 @@ export function useScanStatus() {
   });
 }
 
-export function useModels(q: ListModelsQuery) {
+export function useModels(q: ListModelsQuery, enabled = true) {
   const client = useApiClient();
   return useQuery({
+    enabled,
     queryKey: queryKeys.models(q),
     queryFn: () => client.get<Page<ModelSummary>>("/api/models", { ...q }),
   });
@@ -164,6 +169,7 @@ export function useCompleteSetup() {
         prev ? { ...prev, setup_completed: true } : prev
       );
       await qc.invalidateQueries({ queryKey: ["health"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.session() });
       void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
       void qc.invalidateQueries({ queryKey: queryKeys.settings() });
       void qc.invalidateQueries({ queryKey: queryKeys.scanStatus() });
@@ -361,6 +367,129 @@ export function useDeleteMissing() {
       void qc.invalidateQueries({ queryKey: queryKeys.missing() });
       void qc.invalidateQueries({ queryKey: ["models"] });
       void qc.invalidateQueries({ queryKey: queryKeys.model(missingId) });
+    },
+  });
+}
+
+const LOGGED_OUT: SessionInfo = { user: null, allow_signup: false };
+
+export function useSession() {
+  const client = useApiClient();
+  const q = useQuery({
+    queryKey: queryKeys.session(),
+    queryFn: () => client.get<SessionInfo>("/api/session"),
+    retry: false,
+  });
+  // A failed session lookup reads as logged out.
+  return { ...q, data: q.data ?? (q.isError ? LOGGED_OUT : undefined) };
+}
+
+function invalidateAuthScoped(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: queryKeys.session() });
+  void qc.invalidateQueries({ queryKey: ["models"] });
+  void qc.invalidateQueries({ queryKey: ["model"] });
+}
+
+export function useLogin() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: ["login"],
+    mutationFn: (body: { username: string; pin: string }) =>
+      client.send<{ user: User }>("POST", "/api/session", body),
+    onSuccess: () => invalidateAuthScoped(qc),
+  });
+}
+
+export function useLogout() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.send<void>("DELETE", "/api/session"),
+    onSuccess: () => invalidateAuthScoped(qc),
+  });
+}
+
+export function useSignup() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { username: string; name?: string; pin: string }) =>
+      client.send<{ user: User }>("POST", "/api/signup", body),
+    onSuccess: () => invalidateAuthScoped(qc),
+  });
+}
+
+export function useUpdateMe() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name?: string; username?: string; pin?: string }) =>
+      client.send<{ user: User }>("PATCH", "/api/me", body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.session() });
+      void qc.invalidateQueries({ queryKey: queryKeys.users() });
+      void qc.invalidateQueries({ queryKey: ["models"] });
+      void qc.invalidateQueries({ queryKey: ["model"] });
+    },
+  });
+}
+
+export function useUsers(enabled = true) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: queryKeys.users(),
+    queryFn: async () => {
+      const res = await client.get<{ users: User[] }>("/api/users");
+      return res.users ?? [];
+    },
+    enabled,
+  });
+}
+
+export function useCreateUser() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { username: string; name?: string; pin: string; is_admin: boolean }) =>
+      client.send<{ user: User }>("POST", "/api/users", body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.users() });
+    },
+  });
+}
+
+export function useUpdateUser() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; is_admin?: boolean; pin?: string }) =>
+      client.send<{ user: User }>("PATCH", `/api/users/${id}`, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.users() });
+      void qc.invalidateQueries({ queryKey: queryKeys.session() });
+    },
+  });
+}
+
+export function useUserCounts(id: number, enabled = true) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: [...queryKeys.users(), id, "counts"] as const,
+    queryFn: () => client.get<{ prints: number }>(`/api/users/${id}/counts`),
+    enabled: enabled && Number.isFinite(id) && id > 0,
+  });
+}
+
+export function useDeleteUser() {
+  const client = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => client.send<void>("DELETE", `/api/users/${id}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.users() });
+      void qc.invalidateQueries({ queryKey: ["models"] });
+      void qc.invalidateQueries({ queryKey: ["model"] });
     },
   });
 }

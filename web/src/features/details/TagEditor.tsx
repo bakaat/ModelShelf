@@ -1,7 +1,15 @@
 import { useId, useState, type KeyboardEvent } from "react";
 import { useSetTags, useTags } from "../../api/hooks";
 
-export function TagEditor({ modelId, tags }: { modelId: number; tags: string[] }) {
+export function TagEditor({
+  modelId,
+  tags,
+  canEdit,
+}: {
+  modelId: number;
+  tags: string[];
+  canEdit: boolean;
+}) {
   const allTags = useTags();
   const setTags = useSetTags(modelId);
   const [input, setInput] = useState("");
@@ -65,43 +73,47 @@ export function TagEditor({ modelId, tags }: { modelId: number; tags: string[] }
         {tags.map((tag) => (
           <span key={tag} className="chip-static row" style={{ gap: 4 }}>
             <span>{tag}</span>
-            <button
-              type="button"
-              aria-label={`Remove tag ${tag}`}
-              disabled={setTags.isPending}
-              style={{ border: 0, background: "none", padding: "0 2px", fontSize: 12 }}
-              onClick={() => void saveTags(tags.filter((t) => t !== tag))}
-            >
-              ×
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                aria-label={`Remove tag ${tag}`}
+                disabled={setTags.isPending}
+                style={{ border: 0, background: "none", padding: "0 2px", fontSize: 12 }}
+                onClick={() => void saveTags(tags.filter((t) => t !== tag))}
+              >
+                ×
+              </button>
+            )}
           </span>
         ))}
       </div>
-      <div className="row">
-        <input
-          type="text"
-          className="input"
-          aria-label="Add tag"
-          list={listId}
-          placeholder="Add a tag and press Enter…"
-          value={input}
-          disabled={setTags.isPending}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-        />
-        <datalist id={listId}>
-          {suggestions.map((t) => (
-            <option key={t.name} value={t.name} />
-          ))}
-        </datalist>
-        <button
-          type="button"
-          disabled={setTags.isPending || !input.trim()}
-          onClick={() => addTag(input)}
-        >
-          Add
-        </button>
-      </div>
+      {canEdit && (
+        <div className="row">
+          <input
+            type="text"
+            className="input"
+            aria-label="Add tag"
+            list={listId}
+            placeholder="Add a tag and press Enter…"
+            value={input}
+            disabled={setTags.isPending}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+          <datalist id={listId}>
+            {suggestions.map((t) => (
+              <option key={t.name} value={t.name} />
+            ))}
+          </datalist>
+          <button
+            type="button"
+            disabled={setTags.isPending || !input.trim()}
+            onClick={() => addTag(input)}
+          >
+            Add
+          </button>
+        </div>
+      )}
     </div>
   );
 }

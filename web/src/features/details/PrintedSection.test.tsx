@@ -26,6 +26,7 @@ describe("PrintedSection", () => {
         <ApiClientProvider initialBase="">
           <PrintedSection
             modelId={9}
+            username="bob"
             printedBy={[{ user: "Alice", printed_at: "2025-11-20T10:00:00Z" }]}
           />
         </ApiClientProvider>
@@ -46,9 +47,10 @@ describe("PrintedSection", () => {
         <ApiClientProvider initialBase="">
           <PrintedSection
             modelId={9}
+            username="bob"
             printedBy={[
               { user: "Alice", printed_at: "2025-11-20T10:00:00Z" },
-              { user: "Local", printed_at: "2025-12-01T10:00:00Z" },
+              { user: "bob", printed_at: "2025-12-01T10:00:00Z" },
             ]}
           />
         </ApiClientProvider>
@@ -59,5 +61,22 @@ describe("PrintedSection", () => {
     await waitFor(() => {
       expect(calls).toContainEqual({ url: "/api/models/9/printed", method: "DELETE" });
     });
+  });
+
+  it("logged out: lists who printed it, hides the toggle and date", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiClientProvider initialBase="">
+          <PrintedSection
+            modelId={9}
+            username={null}
+            printedBy={[{ user: "bob", printed_at: "2025-12-01T10:00:00Z" }]}
+          />
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("bob")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Printed date")).not.toBeInTheDocument();
   });
 });

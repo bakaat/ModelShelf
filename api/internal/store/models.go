@@ -62,7 +62,8 @@ type ListQuery struct {
 	LibraryID int64  // 0 = all
 	Folder    string // the folder and its subfolders
 	Tags      []string
-	Printed   *bool  // printed by anyone / by no one
+	Printed   *bool  // printed by anyone / by no one (or by PrintedBy, when set)
+	PrintedBy int64  // user id Printed is about; 0 = anyone
 	Status    string // present|missing; "" = present
 	Sort      string // name|-name|added|-added|size|-size; default -added
 	Page      int    // default 1
@@ -201,7 +202,12 @@ func listWhere(q ListQuery, args *sqlArgs) string {
 			args.add(tags)+`::text[])) = `+args.add(len(tags)))
 	}
 	if q.Printed != nil {
-		conds = append(conds, `exists (select 1 from prints p where p.model_id = m.id) = `+args.add(*q.Printed))
+		if q.PrintedBy != 0 {
+			conds = append(conds, `exists (select 1 from prints p where p.model_id = m.id and p.user_id = `+
+				args.add(q.PrintedBy)+`) = `+args.add(*q.Printed))
+		} else {
+			conds = append(conds, `exists (select 1 from prints p where p.model_id = m.id) = `+args.add(*q.Printed))
+		}
 	}
 	if s := strings.TrimSpace(q.Q); s != "" {
 		p := `lower(` + args.add(s) + `::text)`

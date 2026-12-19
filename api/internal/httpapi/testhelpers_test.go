@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"modelshelf/api/internal/auth"
 	"modelshelf/api/internal/config"
 	"modelshelf/api/internal/db/testdb"
 	"modelshelf/api/internal/scan/runner"
@@ -29,6 +30,8 @@ type testEnv struct {
 	d    Deps
 	pool *pgxpool.Pool
 	base string // MOUNT_BASE
+	// cookie is the default admin (and owner) session sent by e.do.
+	cookie string
 }
 
 func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -78,7 +81,37 @@ func newEnv(t *testing.T, env map[string]string) *testEnv {
 		}
 		t.Error("scan still running at cleanup")
 	})
-	return &testEnv{h: NewServer(d), d: d, pool: pool, base: base}
+	e := &testEnv{h: NewServer(d), d: d, pool: pool, base: base}
+	e.cookie = e.login(t, "testadmin", true)
+	// The default admin is the owner too, so "setup needed" never fires on
+	// an ownerless env. Direct SQL: ClaimOwner would overwrite row 1.
+	if _, err := pool.Exec(context.Background(), `update users set is_owner = true where username = 'testadmin'`); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// login creates a user (PIN 1234) and a session for it, and returns the
+// Cookie header value that authenticates as that user.
+func (e *testEnv) login(t *testing.T, username string, admin bool) string {
+	t.Helper()
+	ctx := context.Background()
+	hash, err := auth.HashPIN("1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.d.Store.CreateUser(ctx, username, "", hash, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, th, err := auth.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Store.CreateSession(ctx, u.ID, th); err != nil {
+		t.Fatal(err)
+	}
+	return sessionCookie + "=" + raw
 }
 
 // mkdirs creates directories below MOUNT_BASE.
@@ -132,9 +165,22 @@ func do(t *testing.T, h http.Handler, method, path string, body any, header ...s
 	return rec
 }
 
+// do sends the request as the env's default admin.
 func (e *testEnv) do(t *testing.T, method, path string, body any, header ...string) *httptest.ResponseRecorder {
 	t.Helper()
+	return e.doAs(t, e.cookie, method, path, body, header...)
+}
+
+// doAnon sends the request without a session cookie.
+func (e *testEnv) doAnon(t *testing.T, method, path string, body any, header ...string) *httptest.ResponseRecorder {
+	t.Helper()
 	return do(t, e.h, method, path, body, header...)
+}
+
+// doAs sends the request with the given Cookie header value.
+func (e *testEnv) doAs(t *testing.T, cookie, method, path string, body any, header ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	return do(t, e.h, method, path, body, append([]string{"Cookie", cookie}, header...)...)
 }
 
 func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {

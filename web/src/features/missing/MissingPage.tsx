@@ -1,4 +1,5 @@
 import { Brand } from "../../ui/Brand";
+import { AccountControl } from "../auth/AccountControl";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -6,6 +7,7 @@ import {
   useDismissMissing,
   useMigrateMissing,
   useMissing,
+  useSession,
 } from "../../api/hooks";
 import type { MissingItem, ModelSummary } from "../../api/types";
 import { formatIsoDate } from "../../ui/format";
@@ -13,6 +15,7 @@ import { PrintedPill } from "../list/PrintedPill";
 import { formatFullModelPath, MigrateDialog } from "./MigrateDialog";
 
 export function MissingPage() {
+  const isAdmin = useSession().data?.user?.is_admin === true;
   const missingQuery = useMissing();
   const migrate = useMigrateMissing();
   const dismiss = useDismissMissing();
@@ -110,23 +113,25 @@ export function MissingPage() {
           <span className="path">{formatFullModelPath(s.model)}</span>
         </div>
 
-        <div className="acts">
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => void handleMigrate(item.model.id, s.model.id, false)}
-          >
-            Yes, it was renamed — move tags &amp; printed
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleDismiss(item.model.id, s.model.id)}
-          >
-            Not the same model
-          </button>
-        </div>
+        {isAdmin && (
+          <div className="acts">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void handleMigrate(item.model.id, s.model.id, false)}
+            >
+              Yes, it was renamed — move tags &amp; printed
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleDismiss(item.model.id, s.model.id)}
+            >
+              Not the same model
+            </button>
+          </div>
+        )}
       </div>
     );
   };
@@ -156,57 +161,59 @@ export function MissingPage() {
           </div>
         </div>
 
-        <div className="row">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setConfirmRemoveId(null);
-              setDialogError(null);
-              setPickingFor(item.model);
-            }}
-          >
-            Pick a model to migrate to…
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setConfirmRemoveId(null);
-              setKeptIds((prev) => ({ ...prev, [item.model.id]: true }));
-            }}
-          >
-            Keep as missing
-          </button>
-          {confirming ? (
-            <>
+        {isAdmin && (
+          <div className="row">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConfirmRemoveId(null);
+                setDialogError(null);
+                setPickingFor(item.model);
+              }}
+            >
+              Pick a model to migrate to…
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConfirmRemoveId(null);
+                setKeptIds((prev) => ({ ...prev, [item.model.id]: true }));
+              }}
+            >
+              Keep as missing
+            </button>
+            {confirming ? (
+              <>
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => void handleDelete(item.model.id)}
+                >
+                  Confirm remove
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmRemoveId(null)}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
                 className="danger"
                 disabled={busy}
-                onClick={() => void handleDelete(item.model.id)}
+                onClick={() => setConfirmRemoveId(item.model.id)}
               >
-                Confirm remove
+                Remove record
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmRemoveId(null)}
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() => setConfirmRemoveId(item.model.id)}
-            >
-              Remove record
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -223,9 +230,7 @@ export function MissingPage() {
             <Link to="/" style={{ fontSize: 13 }}>
               Catalogue
             </Link>
-            <Link to="/settings" style={{ fontSize: 13 }}>
-              Settings
-            </Link>
+            <AccountControl />
           </div>
         </header>
 

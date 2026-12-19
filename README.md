@@ -102,6 +102,7 @@ Copy [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into a new Compose
 | `PREVIEW_MAX_MB` | `150` | Max STL/OBJ size in MB for browser 3D preview |
 | `MODEL_SUBDIR_NAMES` | `files,stl,stls,obj,parts,supported,unsupported,presupported,models` | Generic subfolders promoted to parent model |
 | `CORS_ORIGINS` | *(empty)* | Comma-separated allowed origins (NPM mode only) |
+| `ALLOW_SIGNUP` | `false` | `true` lets visitors create a standard account from the login popup |
 
 #### `modelshelf-web`
 
@@ -118,15 +119,36 @@ Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/
 
 ---
 
+## Accounts
+
+Model Shelf has user accounts: a username (1–32 letters and digits, not case-sensitive), an optional name and a 4-digit PIN. Sessions last a year.
+
+| Who | Can |
+|---|---|
+| Not logged in | Browse, search, filter, view, download, see the missing list |
+| Standard | Also mark/unmark models printed (their own record), add/remove tags, edit their own name, username and PIN |
+| Admin | Also rename models, set covers, review missing models, Rescan, Settings (libraries, access, server address), manage users, switch sign-up on or off |
+
+The **owner** is the admin created during setup. The owner cannot be demoted or deleted, and nobody can delete their own account.
+
+**These are guard rails, not security.** A PIN has four digits and there is no lockout or rate limit. Keep Model Shelf on a trusted network.
+
+**First run:** the last setup step creates the owner. **Upgrading from 0.3:** the wizard opens prefilled and asks for the owner account; libraries, tags and prints are kept (the old `Local` user becomes the owner).
+
+**Sign-up:** off by default. Turn on **Allow sign-up from the login popup** in **Settings → Users**, or set `ALLOW_SIGNUP=true` (which locks the switch). Visitors then see **Create account** in the login popup and get standard accounts.
+
+---
+
 ## Network modes: Docker mode vs. Nginx Proxy Manager (NPM) mode
 
 - **Docker mode (default):** `modelshelf-web` serves the SPA and proxies `/api/` to `API_UPSTREAM` (`http://modelshelf-api:8080`) on the same origin with buffering disabled for large downloads. Leave `API_URL` and `CORS_ORIGINS` empty.
 - **NPM mode (separate hosts):** Put `modelshelf-web` and `modelshelf-api` behind two proxy hosts (for example `https://models.example.com` and `https://models-api.example.com`):
   1. On `modelshelf-web`, set `API_URL=https://models-api.example.com` and `API_UPSTREAM=` (empty).
-     NPM must reach `modelshelf-api`: either attach it to NPM's Docker network, or publish its port (for example `ports: ["8081:8080"]` in compose, or the **API Port** field in the Unraid template) and point the proxy host at `http://<host>:8081`. The api has no login in v1, so publish it only on a trusted LAN.
+     NPM must reach `modelshelf-api`: either attach it to NPM's Docker network, or publish its port (for example `ports: ["8081:8080"]` in compose, or the **API Port** field in the Unraid template) and point the proxy host at `http://<host>:8081`. Publish the api only on a trusted LAN.
   2. Until setup completes (and `CORS_ORIGINS` is empty), the API allows any origin so the setup wizard can connect from the browser.
   3. On step 4 (**Access**) of the setup wizard, your current web origin (`https://models.example.com`) is pre-filled in **Allowed CORS origins**. Once saved, only listed origins can write to the API.
-  4. If `API_URL` is not set and `/api/` is not proxied, the browser prompts once for the API server address and stores it in `localStorage`.
+  4. The session cookie is `SameSite=Lax`, so the web and api hostnames must be **same-site** (for example `shelf.home.lan` and `api.home.lan`, not unrelated domains), and the allowed origins must include the web origin (**Settings → Access** or `CORS_ORIGINS`, either works). Otherwise login appears to succeed but the next request is logged out.
+  5. If `API_URL` is not set and `/api/` is not proxied, the browser prompts once for the API server address and stores it in `localStorage`.
 
 ---
 
@@ -136,6 +158,9 @@ Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/
 - **"Library unreachable":** The mounted share is missing, unreadable, or completely empty (common when an NFS/SMB share unmounts). Model Shelf marks the library unreachable and **does not** mark its models missing until the share returns.
 - **Permission denied in `/data`:** Ensure `PUID` and `PGID` match the owner of your host appdata directory (on Unraid: `99` / `100`). Never set `MOUNT_BASE` inside `DATA_PATH`.
 - **Writes blocked (`403 Origin not allowed`) in NPM mode:** Add the exact web origin (`https://models.example.com`, no trailing slash) to `CORS_ORIGINS` (or update it in Settings → Access).
+- **Forgot the owner PIN:** Run `modelshelf reset-pin` inside the api container. It resets the owner's PIN (add `--user <username>` for someone else; omit the PIN to be prompted twice). Existing sessions stay logged in.
+  - Docker Compose, from `deploy/`: `docker compose exec modelshelf-api modelshelf reset-pin 1234`
+  - Unraid: click the `modelshelf-api` container icon, choose **Console**, run `modelshelf reset-pin 1234`; or from the Unraid terminal: `docker exec -it modelshelf-api modelshelf reset-pin 1234`
 
 ---
 

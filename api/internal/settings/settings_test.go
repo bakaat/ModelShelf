@@ -272,3 +272,24 @@ func TestFallbackKeepsEnvValues(t *testing.T) {
 		t.Fatalf("invalid env: %+v", got)
 	}
 }
+
+func TestAllowSignup(t *testing.T) {
+	ctx := context.Background()
+	s := NewStore(testdb.New(t), noEnv)
+	got, err := s.Get(ctx)
+	if err != nil || got.Values.AllowSignup {
+		t.Fatalf("default: %+v %v", got.Values, err)
+	}
+	eff, err := s.Update(ctx, map[string]json.RawMessage{"allow_signup": raw(`true`)})
+	if err != nil || !eff.Values.AllowSignup {
+		t.Fatalf("update: %+v %v", eff.Values, err)
+	}
+	if _, err := s.Update(ctx, map[string]json.RawMessage{"allow_signup": raw(`"yes"`)}); err == nil {
+		t.Fatal("non-bool accepted")
+	}
+	locked := NewStore(testdb.New(t), envMap(map[string]string{"ALLOW_SIGNUP": "true"}))
+	got, err = locked.Get(ctx)
+	if err != nil || !got.Values.AllowSignup || !got.Locked["allow_signup"] {
+		t.Fatalf("env: %+v %v", got, err)
+	}
+}

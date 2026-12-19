@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ListModelsQuery } from "../../api/types";
+import type { SavedView } from "./savedView";
 
 const VALID_SORTS = new Set(["name", "-name", "added", "-added", "size", "-size"]);
 const DIGITS_RE = /^\d+$/;
@@ -28,6 +29,10 @@ function parseSearchParams(sp: URLSearchParams): ListModelsQuery {
   const printed =
     rawPrinted === "true" ? true : rawPrinted === "false" ? false : undefined;
 
+  // printed_by only means something next to a printed filter.
+  const printed_by =
+    printed !== undefined && sp.get("printed_by") === "me" ? ("me" as const) : undefined;
+
   const rawStatus = sp.get("status");
   const status: "present" | "missing" = rawStatus === "missing" ? "missing" : "present";
 
@@ -45,11 +50,41 @@ function parseSearchParams(sp: URLSearchParams): ListModelsQuery {
     folder,
     tags: tags && tags.length > 0 ? tags : undefined,
     printed,
+    printed_by,
     status,
     sort,
     page,
     per_page: 48,
   };
+}
+
+export function toSearchParams(next: ListModelsQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  if (next.q) params.set("q", next.q);
+  if (next.library) params.set("library", String(next.library));
+  if (next.folder) params.set("folder", next.folder);
+  if (next.tags && next.tags.length > 0) params.set("tags", next.tags.join(","));
+  if (next.printed !== undefined) {
+    params.set("printed", String(next.printed));
+    if (next.printed_by === "me") params.set("printed_by", "me");
+  }
+  if (next.status === "missing") params.set("status", "missing");
+  if (next.sort && next.sort !== "-added") params.set("sort", next.sort);
+  if (next.page && next.page > 1) params.set("page", String(next.page));
+  return params;
+}
+
+// Query string for a saved view; values are validated like any URL.
+export function searchForView(v: SavedView): string {
+  const raw = new URLSearchParams();
+  if (v.sort) raw.set("sort", v.sort);
+  if (v.library) raw.set("library", String(v.library));
+  if (v.folder) raw.set("folder", v.folder);
+  if (v.tags?.length) raw.set("tags", v.tags.join(","));
+  if (v.printed !== undefined) raw.set("printed", String(v.printed));
+  if (v.printed_by) raw.set("printed_by", v.printed_by);
+  const qs = toSearchParams(parseSearchParams(raw)).toString();
+  return qs ? `?${qs}` : "";
 }
 
 export function useListState() {
@@ -70,22 +105,14 @@ export function useListState() {
               "folder" in patch ||
               "tags" in patch ||
               "printed" in patch ||
+              "printed_by" in patch ||
               "status" in patch ||
               "sort" in patch);
           if (resetPage) {
             next.page = 1;
           }
 
-          const params = new URLSearchParams();
-          if (next.q) params.set("q", next.q);
-          if (next.library) params.set("library", String(next.library));
-          if (next.folder) params.set("folder", next.folder);
-          if (next.tags && next.tags.length > 0) params.set("tags", next.tags.join(","));
-          if (next.printed !== undefined) params.set("printed", String(next.printed));
-          if (next.status === "missing") params.set("status", "missing");
-          if (next.sort && next.sort !== "-added") params.set("sort", next.sort);
-          if (next.page && next.page > 1) params.set("page", String(next.page));
-          return params;
+          return toSearchParams(next);
         },
         { replace: options?.replace }
       );

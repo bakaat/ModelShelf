@@ -8,7 +8,7 @@ export async function fetchMeshBuffer(
   signal: AbortSignal,
   onProgress?: (loaded: number, total: number | null) => void
 ): Promise<ArrayBuffer> {
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal, credentials: "include" });
   if (!res.ok) {
     throw new Error(`Could not download mesh (HTTP ${res.status})`);
   }

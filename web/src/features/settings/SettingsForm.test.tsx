@@ -12,6 +12,7 @@ const baseValues: SettingsValues = {
   preview_max_mb: 150,
   model_subdir_names: ["stl", "parts"],
   cors_origins: ["https://models.lan"],
+  allow_signup: false,
 };
 
 describe("SettingsForm", () => {

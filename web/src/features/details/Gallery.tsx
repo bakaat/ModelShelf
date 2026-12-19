@@ -60,10 +60,12 @@ export function Gallery({
   modelId,
   media,
   coverFileId,
+  canSetCover,
 }: {
   modelId: number;
   media: FileInfo[];
   coverFileId: number | null;
+  canSetCover: boolean;
 }) {
   const client = useApiClient();
   const setCover = useSetCover(modelId);
@@ -131,7 +133,7 @@ export function Gallery({
             <span className="stage-cover on" role="img" aria-label="Model cover" title="Model cover">
               <CoverGlyph isCover />
             </span>
-          ) : (
+          ) : canSetCover ? (
             <button
               type="button"
               className="stage-cover"
@@ -142,7 +144,7 @@ export function Gallery({
             >
               <CoverGlyph isCover={false} />
             </button>
-          ))}
+          ) : null)}
       </div>
       {setCover.isError && (
         <div className="alert-error" role="alert">

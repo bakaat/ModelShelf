@@ -417,3 +417,36 @@ func TestFolderTree(t *testing.T) {
 		t.Errorf("tree = %+v\nwant %+v", got, want)
 	}
 }
+
+func TestListPrintedByUser(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	lib := addLib(t, s, "/libraries/a")
+	m1, m2, m3 := addModel(t, s, lib, "m1"), addModel(t, s, lib, "m2"), addModel(t, s, lib, "m3")
+	a, err := s.CreateUser(ctx, "alice", "", "h", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.CreateUser(ctx, "bob", "", "h", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2025, 11, 20, 0, 0, 0, 0, time.UTC)
+	if err := s.MarkPrinted(ctx, m1, a.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkPrinted(ctx, m2, b.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	yes, no := true, false
+	got := func(printed *bool) []int64 {
+		ids := listIDs(t, s, ListQuery{Printed: printed, PrintedBy: a.ID, Sort: "name"})
+		return ids
+	}
+	if ids := got(&yes); !reflect.DeepEqual(ids, []int64{m1}) {
+		t.Errorf("alice printed = %v, want [%d]", ids, m1)
+	}
+	if ids := got(&no); !reflect.DeepEqual(ids, []int64{m2, m3}) {
+		t.Errorf("alice not printed = %v, want [%d %d]", ids, m2, m3)
+	}
+}

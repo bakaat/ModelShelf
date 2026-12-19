@@ -1,9 +1,9 @@
 import { Brand } from "../../ui/Brand";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { ApiError } from "../../api/client";
-import { queryKeys, useScanStatus, useStartScan } from "../../api/hooks";
+import { queryKeys, useScanStatus, useSession, useStartScan } from "../../api/hooks";
+import { AccountControl } from "../auth/AccountControl";
 
 export interface TopBarProps {
   search: string;
@@ -14,6 +14,7 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
   const qc = useQueryClient();
   const scanStatus = useScanStatus();
   const startScan = useStartScan();
+  const isAdmin = Boolean(useSession().data?.user?.is_admin);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [draftSearch, setDraftSearch] = useState(search);
   const wasRunning = useRef(false);
@@ -137,17 +138,17 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
           {scanMsg}
         </span>
       )}
-      <button
-        type="button"
-        className="primary"
-        disabled={running || startScan.isPending}
-        onClick={() => void handleRescan()}
-      >
-        {running ? "Scanning…" : "Rescan"}
-      </button>
-      <Link to="/settings" style={{ fontSize: 13, fontWeight: 500 }}>
-        Settings
-      </Link>
+      {isAdmin && (
+        <button
+          type="button"
+          className="primary"
+          disabled={running || startScan.isPending}
+          onClick={() => void handleRescan()}
+        >
+          {running ? "Scanning…" : "Rescan"}
+        </button>
+      )}
+      <AccountControl />
     </header>
   );
 }

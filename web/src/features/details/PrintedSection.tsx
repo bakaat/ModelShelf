@@ -3,20 +3,21 @@ import { useMarkPrinted, useUnmarkPrinted } from "../../api/hooks";
 import type { PrintedBy } from "../../api/types";
 import { formatIsoDate } from "../../ui/format";
 
-const CURRENT_USER = "Local";
-
 export function PrintedSection({
   modelId,
+  username,
   printedBy,
 }: {
   modelId: number;
+  /** Logged-in user's username; null when logged out. */
+  username: string | null;
   printedBy: PrintedBy[];
 }) {
   const markPrinted = useMarkPrinted(modelId);
   const unmarkPrinted = useUnmarkPrinted(modelId);
   const [error, setError] = useState<string | null>(null);
 
-  const myRecord = printedBy.find((p) => p.user === CURRENT_USER);
+  const myRecord = printedBy.find((p) => username !== null && p.user === username);
   const busy = markPrinted.isPending || unmarkPrinted.isPending;
 
   const handleToggle = async () => {
@@ -50,29 +51,31 @@ export function PrintedSection({
           {error}
         </div>
       )}
-      <div className="row">
-        <button
-          type="button"
-          className={myRecord ? "" : "primary"}
-          disabled={busy}
-          onClick={() => void handleToggle()}
-        >
-          {myRecord ? "Unmark printed" : "Mark as printed"}
-        </button>
-        {myRecord && (
-          <label className="row" style={{ gap: 6, fontSize: 12 }}>
-            <span className="muted">Date</span>
-            <input
-              type="date"
-              className="input mono"
-              aria-label="Printed date"
-              value={formatIsoDate(myRecord.printed_at)}
-              disabled={busy}
-              onChange={(e) => void handleDateChange(e.target.value)}
-            />
-          </label>
-        )}
-      </div>
+      {username !== null && (
+        <div className="row">
+          <button
+            type="button"
+            className={myRecord ? "" : "primary"}
+            disabled={busy}
+            onClick={() => void handleToggle()}
+          >
+            {myRecord ? "Unmark printed" : "Mark as printed"}
+          </button>
+          {myRecord && (
+            <label className="row" style={{ gap: 6, fontSize: 12 }}>
+              <span className="muted">Date</span>
+              <input
+                type="date"
+                className="input mono"
+                aria-label="Printed date"
+                value={formatIsoDate(myRecord.printed_at)}
+                disabled={busy}
+                onChange={(e) => void handleDateChange(e.target.value)}
+              />
+            </label>
+          )}
+        </div>
+      )}
       {printedBy.length > 0 ? (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }} className="stack">
           {printedBy.map((p) => (

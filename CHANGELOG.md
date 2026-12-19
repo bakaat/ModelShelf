@@ -4,6 +4,53 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-12-19
+
+### Added
+
+- **User accounts.** Each user has a username (1–32 letters and digits), an
+  optional name and a 4-digit PIN, and is either an admin or a standard user.
+  The first admin is the owner: the owner cannot be demoted or deleted.
+  Sessions use the `modelshelf_session` cookie (one year, `HttpOnly`,
+  `SameSite=Lax`, `Secure` over HTTPS).
+- **Login, logout and optional sign-up.** Login is in the header; sign-up is
+  a **Create account** link in the login popup. Sign-up creates a
+  standard account and is off by default; the `allow_signup` setting (or
+  `ALLOW_SIGNUP`, which locks the field) turns it on.
+- **Settings tabs: General, Account and Users.** On Account everyone can
+  change their own name, username and PIN. On Users admins create users,
+  change PINs and types, and delete users. General holds libraries, app
+  settings and the read-only environment; standard users see only Account.
+- **Printed by me / by anyone.** The Printed filter can show models you
+  printed or models anyone printed.
+- **Remembered view.** Sort, list view and filters are saved per user and
+  restored at login.
+- **`modelshelf reset-pin [--user <username>] [<pin>]`** resets the owner's
+  PIN (or another user's) from the container, for a forgotten PIN.
+- **Larger logotype** in the setup wizard.
+
+### Changed
+
+- **Without a login the app is browse-only**: no printed toggle, no tags.
+  Settings, Libraries, Rescan, rename, cover and missing-model review are
+  admin-only.
+- **Printed records show the logged-in user** instead of `Local`.
+- **CORS:** once setup is done, cross-origin reads need a configured origin
+  (Settings → Access or `CORS_ORIGINS`); before 0.4 any origin could read
+  while none was configured. While setup is needed, any origin may read and
+  write, with credentials. A refused write answers
+  `403 origin_not_allowed`. The web container's nginx
+  passes `X-Forwarded-Proto` through.
+
+### Upgrading from 0.3
+
+- Migration `0005` adds the user fields (`name`, `is_owner`, case-insensitive
+  `username`) and a `sessions` table. The existing `Local` user becomes the
+  owner, with its prints.
+- After upgrading, the setup wizard opens prefilled and asks for the owner
+  account. Libraries, tags and prints are kept.
+- In NPM mode the web and api hostnames must be same-site; see the README.
+
 ## [0.3.0] — 2026-12-18
 
 ### Added

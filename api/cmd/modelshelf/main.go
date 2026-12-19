@@ -31,6 +31,11 @@ import (
 )
 
 func main() {
+	// Dispatched before signal handling is installed so Ctrl-C aborts the
+	// PIN prompt (term.ReadPassword keeps ISIG on).
+	if len(os.Args) > 1 && os.Args[1] == "reset-pin" {
+		os.Exit(resetPIN(context.Background(), os.Args[2:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Getenv, os.Stdout); err != nil {

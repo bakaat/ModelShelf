@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" width="920" height="260">
+  <defs>
+    <linearGradient id="hexGrad_hd" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9AEFFF"/>
+      <stop offset="55%" stop-color="#68D9F3"/>
+      <stop offset="100%" stop-color="#3BAAD0"/>
+    </linearGradient>
+    <linearGradient id="fillGrad_hd" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9AEFFF"/>
+      <stop offset="55%" stop-color="#68D9F3"/>
+      <stop offset="100%" stop-color="#3BAAD0"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(22, 16) scale(0.445)">
+    <!-- Rounded Hexagon Frame -->
+    <path d="M 233.48 51.00 Q 256.00 38.00 278.52 51.00 L 422.28 134.00 Q 444.79 147.00 444.79 173.00 L 444.79 339.00 Q 444.79 365.00 422.28 378.00 L 278.52 461.00 Q 256.00 474.00 233.48 461.00 L 89.72 378.00 Q 67.21 365.00 67.21 339.00 L 67.21 173.00 Q 67.21 147.00 89.72 134.00 Z" fill="none" stroke="url(#hexGrad_hd)" stroke-width="19" stroke-linejoin="round"/>
+    
+    <!-- Extruder Upper Body -->
+    <path d="M 225 118 C 225 110 231 104 239 104 L 273 104 C 281 104 287 110 287 118 L 287 176 L 225 176 Z" fill="url(#fillGrad_hd)"/>
+    
+    <!-- Extruder Flanking Tabs -->
+    <rect x="195" y="155" width="20" height="13" rx="2.5" fill="url(#fillGrad_hd)"/>
+    <rect x="297" y="155" width="20" height="13" rx="2.5" fill="url(#fillGrad_hd)"/>
+    
+    <!-- Extruder Collar / Flange -->
+    <rect x="199" y="186" width="114" height="19" rx="6" fill="url(#fillGrad_hd)"/>
+    
+    <!-- Extruder Nozzle Body & Cone -->
+    <path d="M 227 213 L 285 213 L 285 242 L 265 273 C 263 276 260 277 256 277 C 252 277 249 276 247 273 L 227 242 Z" fill="url(#fillGrad_hd)"/>
+    
+    <!-- Extruded Filament Line -->
+    <path d="M 256 285 L 256 294 C 256 308 246 316 232 316 L 154 316" fill="none" stroke="url(#fillGrad_hd)" stroke-width="11.5" stroke-linecap="round"/>
+    
+    <!-- Build Plate / Shelf Top Bar -->
+    <rect x="128" y="332" width="256" height="22" rx="6" fill="url(#fillGrad_hd)"/>
+    
+    <!-- Build Plate / Shelf Lower Support & Feet (cleanly inset inside hexagon) -->
+    <path d="M 140 361 L 372 361 L 372 374 L 354 374 L 348 391 L 320 391 L 314 374 L 198 374 L 192 391 L 164 391 L 158 374 L 140 374 Z" fill="url(#fillGrad_hd)"/>
+    
+  </g>
+  <text x="278" y="168" font-family="'Lato', 'Google Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="108" font-weight="700" letter-spacing="-1.5">
+    <tspan fill="#F4F7FA">Model </tspan><tspan fill="#72DCF3">Shelf</tspan>
+  </text>
+</svg>
