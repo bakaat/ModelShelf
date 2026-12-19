@@ -357,7 +357,15 @@ func (s *Store) SetupCompleted(ctx context.Context) (bool, error) {
 
 // MarkSetupCompleted records that first-run setup has finished.
 func (s *Store) MarkSetupCompleted(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, `insert into settings (key, value) values ($1, 'true'::jsonb)
-		on conflict (key) do update set value = excluded.value, updated_at = now()`, setupKey)
+	_, err := s.pool.Exec(ctx, markSetupSQL, setupKey)
 	return err
 }
+
+// MarkSetupCompletedTx is MarkSetupCompleted inside tx.
+func (s *Store) MarkSetupCompletedTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, markSetupSQL, setupKey)
+	return err
+}
+
+const markSetupSQL = `insert into settings (key, value) values ($1, 'true'::jsonb)
+	on conflict (key) do update set value = excluded.value, updated_at = now()`

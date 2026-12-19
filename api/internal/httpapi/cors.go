@@ -102,7 +102,7 @@ func sameHost(origin *url.URL, reqHost string) bool {
 // CORS only hides responses from other sites; it does not stop "simple"
 // cross-origin POSTs, so writes are checked here. Allowed: same host, an
 // origin in the effective list (settings or CORS_ORIGINS), or, while nothing
-// is configured and setup is not completed, any origin (NPM-mode wizard).
+// is configured and setup is needed (not completed, or no owner), any origin (NPM-mode wizard).
 // While the database is down, only same-host writes pass.
 func (s *server) writeOriginAllowed(r *http.Request, origin string) bool {
 	u, err := url.Parse(origin)
@@ -119,12 +119,12 @@ func (s *server) writeOriginAllowed(r *http.Request, origin string) bool {
 	if len(list) > 0 {
 		return slices.Contains(list, settings.CanonOrigin(origin))
 	}
-	done, err := s.Settings.SetupCompleted(r.Context())
+	needed, err := s.setupNeeded(r.Context())
 	if err != nil {
 		s.Log.Warn("origin check: read setup state", "err", err)
 		return false
 	}
-	return !done
+	return needed
 }
 
 func safeMethod(m string) bool {

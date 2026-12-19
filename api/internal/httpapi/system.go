@@ -51,15 +51,20 @@ const (
 // setupNeeded reports whether first-run setup is unfinished: the flag is
 // unset or no owner exists.
 func (s *server) setupNeeded(ctx context.Context) (bool, error) {
-	done, err := s.Settings.SetupCompleted(ctx)
-	if err != nil {
-		return false, err
+	done, owner, err := s.setupState(ctx)
+	return !done || !owner, err
+}
+
+// setupState reads the stored setup flag and whether an owner exists. Setup
+// is an upgrade when the flag is set but no owner exists (a 0.3 database).
+func (s *server) setupState(ctx context.Context) (done, owner bool, err error) {
+	if done, err = s.Settings.SetupCompleted(ctx); err != nil {
+		return false, false, err
 	}
-	owner, err := s.Store.OwnerExists(ctx)
-	if err != nil {
-		return false, err
+	if owner, err = s.Store.OwnerExists(ctx); err != nil {
+		return false, false, err
 	}
-	return !done || !owner, nil
+	return done, owner, nil
 }
 
 // allowSettingsRead gates the settings and mounts reads: admin only, but open
@@ -77,6 +82,7 @@ type healthResponse struct {
 	Status         string `json:"status"`
 	DB             bool   `json:"db"`
 	SetupCompleted bool   `json:"setup_completed"`
+	Upgrade        bool   `json:"upgrade"`
 	PreviewMaxMB   int    `json:"preview_max_mb"`
 	Version        string `json:"version"`
 }
@@ -88,14 +94,14 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, down)
 		return
 	}
-	done, err := s.Settings.SetupCompleted(r.Context())
+	done, owner, err := s.setupState(r.Context())
 	if err != nil {
 		s.Log.Warn("health: database check failed", "err", err)
 		writeJSON(w, http.StatusOK, down)
 		return
 	}
 	resp := down
-	resp.Status, resp.DB, resp.SetupCompleted = "ok", true, done
+	resp.Status, resp.DB, resp.SetupCompleted, resp.Upgrade = "ok", true, done && owner, done && !owner
 	if eff, err := s.Settings.Get(r.Context()); err != nil {
 		s.Log.Warn("health: load settings", "err", err)
 	} else {
@@ -105,12 +111,12 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getSetup(w http.ResponseWriter, r *http.Request) {
-	done, err := s.Settings.SetupCompleted(r.Context())
+	done, owner, err := s.setupState(r.Context())
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"completed": done})
+	writeJSON(w, http.StatusOK, map[string]bool{"completed": done && owner, "upgrade": done && !owner})
 }
 
 type libraryInput struct {
@@ -118,31 +124,45 @@ type libraryInput struct {
 	Label string `json:"label"`
 }
 
-// postSetup validates everything first, then saves settings, adds the
-// libraries, marks setup completed and starts the first scan.
+// postSetup needs no login. It validates everything first, then saves
+// settings and adds the libraries (both safe to repeat), then in one
+// transaction makes the owner and marks setup completed, starts the session
+// and, when there is something new to scan, the first scan. A failure before
+// the transaction leaves "setup needed" true, so the wizard can retry.
 func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
-	if !allow(w, r, auth.SettingsWrite, nil) {
-		return
-	}
 	var body struct {
 		Settings  map[string]json.RawMessage `json:"settings"`
 		Libraries []libraryInput             `json:"libraries"`
+		Owner     *struct {
+			Username string `json:"username"`
+			Name     string `json:"name"`
+			PIN      string `json:"pin"`
+		} `json:"owner"`
 	}
 	if !readJSON(w, r, &body) {
 		return
 	}
 	ctx := r.Context()
-	done, err := s.Settings.SetupCompleted(ctx)
+	done, owner, err := s.setupState(ctx)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
 	}
-	if done {
+	if done && owner {
 		writeError(w, http.StatusConflict, codeConflict, "Setup is already completed")
 		return
 	}
-	if len(body.Libraries) == 0 {
-		writeError(w, http.StatusBadRequest, codeBadRequest, "Add at least one library")
+	if body.Owner == nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "Choose the owner's username and PIN")
+		return
+	}
+	ownerName, ownerPIN := body.Owner.Name, body.Owner.PIN
+	if !s.validateAccount(w, &body.Owner.Username, &ownerName, &ownerPIN) {
+		return
+	}
+	pinHash, err := auth.HashPIN(ownerPIN)
+	if err != nil {
+		s.internalError(w, r, err)
 		return
 	}
 	if err := s.Settings.Validate(body.Settings); err != nil {
@@ -179,6 +199,12 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	active, added := 0, 0
+	for _, e := range existing {
+		if e.State == "active" {
+			active++
+		}
+	}
 	for i, l := range libs {
 		if slices.ContainsFunc(existing, func(e store.Library) bool { return e.Path == l.abs && e.State == "active" }) {
 			libs[i].exists = true
@@ -188,6 +214,12 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 			writeOverlap(w, s, *ov)
 			return
 		}
+		added++
+	}
+	// An upgrade keeps its libraries and may add none.
+	if active+added == 0 {
+		writeError(w, http.StatusBadRequest, codeBadRequest, "Add at least one library")
+		return
 	}
 
 	// Validated: write. A failure from here on is unexpected. A client that
@@ -209,14 +241,43 @@ func (s *server) postSetup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.Settings.MarkSetupCompleted(ctx); err != nil {
-		s.internalError(w, r, fmt.Errorf("setup: mark completed: %w", err))
+	u, err := s.claimOwner(ctx, body.Owner.Username, ownerName, pinHash)
+	if errors.Is(err, store.ErrUsernameTaken) {
+		writeError(w, http.StatusConflict, codeConflict, "Username is taken")
 		return
 	}
-	if _, err := s.Runner.Start(ctx, nil); err != nil && !errors.Is(err, runner.ErrBusy) {
-		s.Log.Error("setup: start first scan", "err", err)
+	if err != nil {
+		s.internalError(w, r, fmt.Errorf("setup: claim owner: %w", err))
+		return
+	}
+	// Setup is committed. A session failure must not undo it: the owner can
+	// still log in with the PIN just chosen.
+	if err := s.startSession(w, r.WithContext(ctx), u); err != nil {
+		s.Log.Error("setup: start owner session", "err", err)
+	}
+	if added > 0 || !done {
+		if _, err := s.Runner.Start(ctx, nil); err != nil && !errors.Is(err, runner.ErrBusy) {
+			s.Log.Error("setup: start first scan", "err", err)
+		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"completed": true})
+}
+
+// claimOwner makes the owner and marks setup completed in one transaction.
+func (s *server) claimOwner(ctx context.Context, username, name, pinHash string) (store.User, error) {
+	tx, err := s.Store.Pool.Begin(ctx)
+	if err != nil {
+		return store.User{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	u, err := s.Store.ClaimOwner(ctx, tx, username, name, pinHash)
+	if err != nil {
+		return store.User{}, err
+	}
+	if err := s.Settings.MarkSetupCompletedTx(ctx, tx); err != nil {
+		return store.User{}, err
+	}
+	return u, tx.Commit(ctx)
 }
 
 // ---- settings ----

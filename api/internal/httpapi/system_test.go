@@ -16,6 +16,7 @@ type healthJSON struct {
 	Status         string `json:"status"`
 	DB             bool   `json:"db"`
 	SetupCompleted bool   `json:"setup_completed"`
+	Upgrade        bool   `json:"upgrade"`
 	PreviewMaxMB   int    `json:"preview_max_mb"`
 	Version        string `json:"version"`
 }
@@ -60,45 +61,47 @@ func TestHealthDBUp(t *testing.T) {
 
 func TestSetupFlow(t *testing.T) {
 	e := newEnv(t, nil)
+	e.clearOwner(t)
 	e.mkdirs(t, "prints/minis", "other")
+	owner := map[string]any{"username": "boss", "pin": "4321"}
 	type completed struct {
 		Completed bool `json:"completed"`
 	}
-	if got := decode[completed](t, e.do(t, "GET", "/api/setup", nil)); got.Completed {
+	if got := decode[completed](t, e.doAnon(t, "GET", "/api/setup", nil)); got.Completed {
 		t.Fatal("completed before setup")
 	}
 
-	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{"settings": map[string]any{}, "libraries": []any{}}),
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"settings": map[string]any{}, "libraries": []any{}, "owner": owner}),
 		http.StatusBadRequest, "bad_request")
 
 	// Everything is validated before anything is written.
 	libs := []map[string]string{{"path": "prints", "label": "Prints"}}
-	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{
-		"settings": map[string]any{"scan_workers": 99}, "libraries": libs,
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"settings": map[string]any{"scan_workers": 99}, "libraries": libs, "owner": owner,
 	}), http.StatusBadRequest, "bad_request")
-	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{
 		"settings":  map[string]any{"scan_workers": 4},
-		"libraries": []map[string]string{{"path": "prints"}, {"path": "prints/minis"}},
+		"libraries": []map[string]string{{"path": "prints"}, {"path": "prints/minis"}}, "owner": owner,
 	}), http.StatusConflict, "conflict")
-	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{
 		"settings":  map[string]any{"scan_workers": 4},
-		"libraries": []map[string]string{{"path": "prints"}, {"path": "missing"}},
+		"libraries": []map[string]string{{"path": "prints"}, {"path": "missing"}}, "owner": owner,
 	}), http.StatusBadRequest, "bad_request")
 	if n := len(decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries); n != 0 {
 		t.Fatalf("%d libraries written by rejected setup", n)
 	}
-	if got := decode[settingsJSON](t, e.do(t, "GET", "/api/settings", nil)); got.Values.ScanWorkers != 2 {
+	if got := decode[settingsJSON](t, e.doAnon(t, "GET", "/api/settings", nil)); got.Values.ScanWorkers != 2 {
 		t.Fatalf("settings written by rejected setup: %+v", got.Values)
 	}
 
-	rec := e.do(t, "POST", "/api/setup", map[string]any{
-		"settings": map[string]any{"scan_workers": 4}, "libraries": libs,
+	rec := e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"settings": map[string]any{"scan_workers": 4}, "libraries": libs, "owner": owner,
 	})
 	wantStatus(t, rec, http.StatusCreated, "")
 	if !decode[completed](t, rec).Completed {
 		t.Fatalf("POST setup body %s", rec.Body.String())
 	}
-	if got := decode[completed](t, e.do(t, "GET", "/api/setup", nil)); !got.Completed {
+	if got := decode[completed](t, e.doAnon(t, "GET", "/api/setup", nil)); !got.Completed {
 		t.Fatal("not completed after setup")
 	}
 	if got := decode[settingsJSON](t, e.do(t, "GET", "/api/settings", nil)); got.Values.ScanWorkers != 4 {
@@ -112,7 +115,7 @@ func TestSetupFlow(t *testing.T) {
 		t.Fatal("setup did not start a scan")
 	}
 
-	wantStatus(t, e.do(t, "POST", "/api/setup", map[string]any{"libraries": libs}), http.StatusConflict, "conflict")
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"libraries": libs, "owner": owner}), http.StatusConflict, "conflict")
 }
 
 func TestSettingsNeverLeaksPassword(t *testing.T) {
@@ -349,7 +352,6 @@ func TestMutationsCallCan(t *testing.T) {
 		body         any
 		action       auth.Action
 	}{
-		{"POST", "/api/setup", map[string]any{"libraries": []map[string]string{{"path": "prints"}}}, auth.SettingsWrite},
 		{"PUT", "/api/settings", map[string]any{"scan_workers": 3}, auth.SettingsWrite},
 		{"POST", "/api/libraries", map[string]string{"path": "prints"}, auth.LibraryWrite},
 		{"PATCH", fmt.Sprintf("/api/libraries/%d", id), map[string]string{"label": "x"}, auth.LibraryWrite},
@@ -498,8 +500,10 @@ func TestSameHostWriteAllowed(t *testing.T) {
 
 func TestBootstrapWriteAllowedBeforeSetup(t *testing.T) {
 	e := newEnv(t, nil)
+	e.clearOwner(t)
 	e.mkdirs(t, "prints")
-	rec := e.do(t, "POST", "/api/setup", map[string]any{"libraries": []map[string]string{{"path": "prints"}}},
+	rec := e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"libraries": []map[string]string{{"path": "prints"}}, "owner": map[string]any{"username": "boss", "pin": "4321"}},
 		"Origin", "https://anything.example")
 	wantStatus(t, rec, http.StatusCreated, "")
 	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://anything.example"), http.StatusForbidden, "forbidden")
@@ -521,14 +525,16 @@ func TestJSONContentTypeRequired(t *testing.T) {
 
 func TestSetupRetryIdempotent(t *testing.T) {
 	e := newEnv(t, nil)
+	e.clearOwner(t)
 	e.mkdirs(t, "prints", "nas2")
 	// A first attempt that added the library but never marked setup completed.
 	first, err := e.d.Store.AddLibrary(context.Background(), filepath.Join(e.base, "prints"), "Prints")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := e.do(t, "POST", "/api/setup", map[string]any{
+	rec := e.doAnon(t, "POST", "/api/setup", map[string]any{
 		"libraries": []map[string]string{{"path": "prints", "label": "Prints"}, {"path": "nas2"}},
+		"owner":     map[string]any{"username": "boss", "pin": "4321"},
 	})
 	wantStatus(t, rec, http.StatusCreated, "")
 	libs := decode[librariesJSON](t, e.do(t, "GET", "/api/libraries", nil)).Libraries
@@ -545,4 +551,154 @@ func TestCrossOriginWriteDeniedWhileDBDown(t *testing.T) {
 	wantStatus(t, rec, http.StatusForbidden, "forbidden")
 	// Same host still reaches the handler, which reports the database.
 	wantStatus(t, do(t, h, "POST", "/api/scan", nil, "Origin", "http://example.com"), http.StatusServiceUnavailable, "db_unavailable")
+}
+
+// clearOwner returns the env to "no owner exists" (a fresh install or a 0.3
+// database); the default admin stays a plain admin.
+func (e *testEnv) clearOwner(t *testing.T) {
+	t.Helper()
+	if _, err := e.pool.Exec(context.Background(), `update users set is_owner = false`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetupCreatesOwnerAndLogsIn(t *testing.T) {
+	e := newEnv(t, nil)
+	e.clearOwner(t)
+	e.mkdirs(t, "prints")
+	rec := e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"libraries": []map[string]string{{"path": "prints"}},
+		"owner":     map[string]any{"username": "Boss", "name": " The Boss ", "pin": "4321"},
+	})
+	wantStatus(t, rec, http.StatusCreated, "")
+	var cookie string
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == sessionCookie {
+			cookie = c.Name + "=" + c.Value
+		}
+	}
+	if cookie == "" {
+		t.Fatal("no session cookie")
+	}
+	got := decode[struct {
+		User *struct {
+			ID      int64 `json:"id"`
+			IsAdmin bool  `json:"is_admin"`
+			IsOwner bool  `json:"is_owner"`
+		} `json:"user"`
+	}](t, e.doAs(t, cookie, "GET", "/api/session", nil))
+	if got.User == nil || got.User.ID != 1 || !got.User.IsOwner || !got.User.IsAdmin {
+		t.Fatalf("session user %+v", got.User)
+	}
+	var username, name string
+	if err := e.pool.QueryRow(context.Background(), `select username::text, name from users where id = 1`).Scan(&username, &name); err != nil {
+		t.Fatal(err)
+	}
+	if username != "Boss" || name != "The Boss" {
+		t.Fatalf("row 1: %q %q", username, name)
+	}
+}
+
+func TestSetupRequiresOwner(t *testing.T) {
+	e := newEnv(t, nil)
+	e.clearOwner(t)
+	e.mkdirs(t, "prints")
+	libs := []map[string]string{{"path": "prints"}}
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"libraries": libs}), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"libraries": libs, "owner": map[string]any{"username": "boss", "pin": "12"},
+	}), http.StatusBadRequest, "bad_request")
+	if done, _ := e.d.Settings.SetupCompleted(context.Background()); done {
+		t.Fatal("setup completed without an owner")
+	}
+}
+
+func TestSetupRefusedOnceOwnerExists(t *testing.T) {
+	e := newEnv(t, nil) // testadmin is the owner
+	e.mkdirs(t, "prints")
+	e.completeSetup(t)
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"libraries": []map[string]string{{"path": "prints"}},
+		"owner":     map[string]any{"username": "boss", "pin": "4321"},
+	}), http.StatusConflict, "conflict")
+}
+
+// A 0.3 database: setup completed, a library, prints and tags, only "Local".
+func TestUpgradeMode(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints")
+	libID := e.addLibrary(t, "prints")
+	e.completeSetup(t)
+	e.clearOwner(t)
+	ctx := context.Background()
+	var modelID int64
+	if err := e.pool.QueryRow(ctx, `insert into models (root_id, rel_path, dir_name) values ($1, 'a', 'a') returning id`, libID).Scan(&modelID); err != nil {
+		t.Fatal(err)
+	}
+	count := func(q string) (n int) {
+		t.Helper()
+		if err := e.pool.QueryRow(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := e.pool.Exec(ctx, `insert into tags (name) values ('keep')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `insert into prints (model_id, user_id) values ($1, 1)`, modelID); err != nil {
+		t.Fatal(err)
+	}
+
+	h := decode[healthJSON](t, e.doAnon(t, "GET", "/api/health", nil))
+	if h.SetupCompleted || !h.Upgrade {
+		t.Fatalf("health %+v", h)
+	}
+	wantStatus(t, e.doAnon(t, "GET", "/api/settings", nil), http.StatusOK, "")
+	wantStatus(t, e.doAnon(t, "GET", "/api/mounts", nil), http.StatusOK, "")
+
+	users, libs, tags, prints, models := count(`select count(*) from users`), count(`select count(*) from library_roots`),
+		count(`select count(*) from tags`), count(`select count(*) from prints`), count(`select count(*) from models`)
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{
+		"owner": map[string]any{"username": "boss", "pin": "4321"},
+	}), http.StatusCreated, "")
+	for _, c := range []struct {
+		what      string
+		q         string
+		want, got int
+	}{
+		{"users", `select count(*) from users`, users, 0},
+		{"libraries", `select count(*) from library_roots`, libs, 0},
+		{"tags", `select count(*) from tags`, tags, 0},
+		{"prints", `select count(*) from prints`, prints, 0},
+		{"models", `select count(*) from models`, models, 0},
+	} {
+		if got := count(c.q); got != c.want {
+			t.Fatalf("%s: %d, was %d", c.what, got, c.want)
+		}
+	}
+	if n := count(`select count(*) from prints p join users u on u.id = p.user_id where u.id = 1 and u.is_owner and u.username = 'boss'`); n != 1 {
+		t.Fatal("print does not belong to the owner")
+	}
+	if st := decode[scanStatusJSON](t, e.do(t, "GET", "/api/scan/status", nil)); st.ScanRecord != nil {
+		t.Fatalf("upgrade without a new library started a scan: %+v", st.ScanRecord)
+	}
+	h = decode[healthJSON](t, e.doAnon(t, "GET", "/api/health", nil))
+	if !h.SetupCompleted || h.Upgrade {
+		t.Fatalf("health after upgrade %+v", h)
+	}
+}
+
+func TestCORSBootstrapDuringUpgrade(t *testing.T) {
+	e := newEnv(t, nil)
+	e.mkdirs(t, "prints")
+	e.addLibrary(t, "prints")
+	e.completeSetup(t)
+	e.clearOwner(t)
+	body := map[string]any{"owner": map[string]any{"username": "boss", "pin": "4321"}}
+	// Refused by the origin check would be 403 forbidden; a different status
+	// means the check let the request through.
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"owner": map[string]any{"username": "bad name", "pin": "4321"}},
+		"Origin", "https://nas.lan"), http.StatusBadRequest, "bad_request")
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", body, "Origin", "https://nas.lan"), http.StatusCreated, "")
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", body, "Origin", "https://nas.lan"), http.StatusForbidden, "forbidden")
 }
