@@ -316,7 +316,7 @@ func TestCORSBootstrap(t *testing.T) {
 	h := rec.Header()
 	if h.Get("Access-Control-Allow-Origin") != "https://models.lan" ||
 		h.Get("Access-Control-Allow-Methods") != "GET, POST, PUT, PATCH, DELETE, OPTIONS" ||
-		h.Get("Access-Control-Allow-Headers") != "Content-Type" || h.Get("Access-Control-Allow-Credentials") != "" {
+		h.Get("Access-Control-Allow-Headers") != "Content-Type" || h.Get("Access-Control-Allow-Credentials") != "true" {
 		t.Fatalf("preflight headers %v", h)
 	}
 	rec = e.do(t, "OPTIONS", "/api/settings", nil, "Origin", "https://evil.example", "Access-Control-Request-Method", "PUT")
@@ -416,7 +416,7 @@ func TestCrossOriginWriteBlocked(t *testing.T) {
 
 	url := fmt.Sprintf("/api/libraries/%d/remove", id)
 	rec := e.do(t, "POST", url, nil, "Origin", "https://evil.example")
-	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+	wantStatus(t, rec, http.StatusForbidden, "origin_not_allowed")
 	if msg := decode[errorBody](t, rec).Error.Message; msg != "Origin not allowed. Add this address in Settings → Access, or set CORS_ORIGINS." {
 		t.Fatalf("message %q", msg)
 	}
@@ -438,7 +438,7 @@ func TestCrossOriginWriteRefusalReadable(t *testing.T) {
 	e := newEnv(t, nil)
 	e.completeSetup(t)
 	rec := e.do(t, "POST", "/api/scan", nil, "Origin", "https://nas.lan")
-	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+	wantStatus(t, rec, http.StatusForbidden, "origin_not_allowed")
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://nas.lan" {
 		t.Fatalf("ACAO %q", got)
 	}
@@ -462,7 +462,7 @@ func TestCrossOriginWriteDefaultPortOrigin(t *testing.T) {
 func TestCrossOriginWriteEnvOrigins(t *testing.T) {
 	e := newEnv(t, map[string]string{"CORS_ORIGINS": "https://env.lan"})
 	e.completeSetup(t)
-	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://evil.example"), http.StatusForbidden, "forbidden")
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://evil.example"), http.StatusForbidden, "origin_not_allowed")
 	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "HTTPS://ENV.LAN"), http.StatusAccepted, "")
 }
 
@@ -475,7 +475,7 @@ func TestSameHostWriteAllowed(t *testing.T) {
 		wantStatus(t, rec, http.StatusOK, "")
 	}
 	for _, o := range []string{"http://example.com:8080", "http://other.example", "null"} {
-		wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"scan_workers": 3}, "Origin", o), http.StatusForbidden, "forbidden")
+		wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"scan_workers": 3}, "Origin", o), http.StatusForbidden, "origin_not_allowed")
 	}
 	// Explicit port on both sides; default port only on the request side.
 	h := e.h
@@ -506,7 +506,7 @@ func TestBootstrapWriteAllowedBeforeSetup(t *testing.T) {
 		"libraries": []map[string]string{{"path": "prints"}}, "owner": map[string]any{"username": "boss", "pin": "4321"}},
 		"Origin", "https://anything.example")
 	wantStatus(t, rec, http.StatusCreated, "")
-	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://anything.example"), http.StatusForbidden, "forbidden")
+	wantStatus(t, e.do(t, "POST", "/api/scan", nil, "Origin", "https://anything.example"), http.StatusForbidden, "origin_not_allowed")
 	// No Origin header (curl) still passes.
 	if rec := e.do(t, "POST", "/api/scan", nil); rec.Code == http.StatusForbidden {
 		t.Fatalf("no-origin request blocked: %s", rec.Body.String())
@@ -548,7 +548,7 @@ func TestSetupRetryIdempotent(t *testing.T) {
 func TestCrossOriginWriteDeniedWhileDBDown(t *testing.T) {
 	h := NewServer(Deps{Boot: testBoot(t.TempDir()), DBReady: func() bool { return false }, Log: discardLog()})
 	rec := do(t, h, "POST", "/api/scan", nil, "Origin", "https://evil.example")
-	wantStatus(t, rec, http.StatusForbidden, "forbidden")
+	wantStatus(t, rec, http.StatusForbidden, "origin_not_allowed")
 	// Same host still reaches the handler, which reports the database.
 	wantStatus(t, do(t, h, "POST", "/api/scan", nil, "Origin", "http://example.com"), http.StatusServiceUnavailable, "db_unavailable")
 }
@@ -700,5 +700,34 @@ func TestCORSBootstrapDuringUpgrade(t *testing.T) {
 	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"owner": map[string]any{"username": "bad name", "pin": "4321"}},
 		"Origin", "https://nas.lan"), http.StatusBadRequest, "bad_request")
 	wantStatus(t, e.doAnon(t, "POST", "/api/setup", body, "Origin", "https://nas.lan"), http.StatusCreated, "")
-	wantStatus(t, e.doAnon(t, "POST", "/api/setup", body, "Origin", "https://nas.lan"), http.StatusForbidden, "forbidden")
+	wantStatus(t, e.doAnon(t, "POST", "/api/setup", body, "Origin", "https://nas.lan"), http.StatusForbidden, "origin_not_allowed")
+}
+
+func TestCORSCredentialsOnlyForConfiguredOrigins(t *testing.T) {
+	e := newEnv(t, nil)
+	creds := func(origin string) (string, string) {
+		h := e.do(t, "GET", "/api/health", nil, "Origin", origin).Header()
+		return h.Get("Access-Control-Allow-Origin"), h.Get("Access-Control-Allow-Credentials")
+	}
+	// Bootstrap: any origin, never with credentials.
+	if o, c := creds("https://anything.example"); o != "https://anything.example" || c != "" {
+		t.Fatalf("bootstrap ACAO %q credentials %q", o, c)
+	}
+	wantStatus(t, e.do(t, "PUT", "/api/settings", map[string]any{"cors_origins": []string{"https://models.lan"}}), http.StatusOK, "")
+	if o, c := creds("https://models.lan"); o != "https://models.lan" || c != "true" {
+		t.Fatalf("configured ACAO %q credentials %q", o, c)
+	}
+	if o, c := creds("https://evil.example"); o != "" || c != "" {
+		t.Fatalf("other origin ACAO %q credentials %q", o, c)
+	}
+	if c := e.do(t, "GET", "/api/health", nil).Header().Get("Access-Control-Allow-Credentials"); c != "" {
+		t.Fatalf("no-origin credentials %q", c)
+	}
+}
+
+func TestOriginRefusalCode(t *testing.T) {
+	e := newEnv(t, map[string]string{"CORS_ORIGINS": "https://env.lan"})
+	e.completeSetup(t)
+	rec := e.do(t, "POST", "/api/scan", nil, "Origin", "https://evil.example")
+	wantStatus(t, rec, http.StatusForbidden, "origin_not_allowed")
 }

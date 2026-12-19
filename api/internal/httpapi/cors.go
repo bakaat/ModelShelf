@@ -131,7 +131,7 @@ func safeMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
-// cors echoes allowed origins (no credentials), answers preflights 204 and
+// cors echoes allowed origins (with credentials when configured), answers preflights 204 and
 // rejects writes from origins that are not allowed.
 func (s *server) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +143,11 @@ func (s *server) cors(next http.Handler) http.Handler {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", origin)
 				h.Set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges")
+				// Credentials only for explicitly configured origins; the
+				// bootstrap "any origin" mode never combines with them.
+				if len(s.allowedOrigins(r.Context())) > 0 {
+					h.Set("Access-Control-Allow-Credentials", "true")
+				}
 				if preflight {
 					h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 					h.Set("Access-Control-Allow-Headers", "Content-Type")
@@ -153,7 +158,7 @@ func (s *server) cors(next http.Handler) http.Handler {
 		// After the CORS headers, so a readable origin can see why its
 		// write was refused.
 		if origin != "" && !safeMethod(r.Method) && !s.writeOriginAllowed(r, origin) {
-			writeError(w, http.StatusForbidden, codeForbidden, msgOriginNotAllowed)
+			writeError(w, http.StatusForbidden, codeOriginNotAllowed, msgOriginNotAllowed)
 			return
 		}
 		if preflight {
