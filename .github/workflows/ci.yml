@@ -1,13 +1,14 @@
 name: CI
 
-# One pipeline: gates and image builds on every push and PR. Images are
-# published only after both pass (main and v* tags), and a v* tag also
-# creates the GitHub Release from its CHANGELOG entry.
+# One pipeline: gates and image builds (no push) on every push to main and
+# every PR. A published GitHub Release vX.Y.Z is the only thing that
+# publishes images; pushing a tag alone triggers nothing.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -140,22 +141,28 @@ jobs:
           docker logs web 2>&1 || true
           docker logs api 2>&1 || true
 
-  # A v* tag must match web/package.json and a dated CHANGELOG entry before
-  # anything is published.
+  # A release's tag must match web/package.json and a dated CHANGELOG entry,
+  # and point at a commit on main, before anything is published.
   release-check:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/check-version.sh "$GITHUB_REF_NAME"
+        with:
+          fetch-depth: 0
+      - name: Check version and branch
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ./scripts/check-version.sh "$TAG"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "release-check: $TAG is not on main" >&2
+            exit 1
+          fi
 
   publish:
     needs: [gates, images, release-check]
-    # release-check is skipped on main; publish still runs then.
-    if: >-
-      always() && github.event_name == 'push' &&
-      needs.gates.result == 'success' && needs.images.result == 'success' &&
-      (needs.release-check.result == 'success' || needs.release-check.result == 'skipped')
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -188,12 +195,12 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ env.OWNER_LC }}/modelshelf-${{ matrix.name }}
-          flavor: latest=auto
+          flavor: latest=false
+          # Pre-releases get only their full version, never X.Y or latest.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=branch
-            type=sha,prefix=sha-
+            type=semver,pattern={{version}},value=${{ github.event.release.tag_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
 
       - name: Build and push ${{ matrix.name }} image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -205,14 +212,14 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ github.ref_name }}
+            VERSION=${{ github.event.release.tag_name }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-  # Creates the GitHub Release for a v* tag, with its CHANGELOG entry as notes.
-  release:
+  # Fills an empty release description with the version's CHANGELOG entry.
+  release-notes:
     needs: [publish]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release' && github.event.release.body == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -220,8 +227,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Extract release notes
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           awk -v v="$version" '
             index($0, "## [" v "]") == 1 { found = 1; next }
             found && /^## \[/ { exit }
@@ -230,7 +239,8 @@ jobs:
           ' CHANGELOG.md > release-notes.md
           test -s release-notes.md
 
-      - name: Create GitHub Release
+      - name: Set release notes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release edit "$TAG" --notes-file release-notes.md

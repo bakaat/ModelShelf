@@ -41,6 +41,11 @@ All notable changes to Model Shelf are listed here. The format follows
   write, with credentials. A refused write answers
   `403 origin_not_allowed`. The web container's nginx
   passes `X-Forwarded-Proto` through.
+- **Releases come from GitHub Releases.** Publishing a release `vX.Y.Z`
+  publishes the images (`X.Y.Z`, `X.Y`, `latest`) and fills an empty
+  description from this file. Pushing a tag no longer does anything, and
+  pushes to `main` only run the gates and image builds: the `main` and
+  `sha-…` image tags are no longer published.
 
 ### Upgrading from 0.3
 
