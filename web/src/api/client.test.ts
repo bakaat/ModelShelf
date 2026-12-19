@@ -48,12 +48,12 @@ describe("ApiClient", () => {
     }
   });
 
-  it("maps a 403 forbidden to the allowed-origins message", async () => {
+  it("maps a 403 origin_not_allowed to the allowed-origins message", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
         new Response(
-          JSON.stringify({ error: { code: "forbidden", message: "Origin not allowed." } }),
+          JSON.stringify({ error: { code: "origin_not_allowed", message: "Origin not allowed." } }),
           { status: 403, headers: { "Content-Type": "application/json" } }
         )
       )
@@ -62,9 +62,54 @@ describe("ApiClient", () => {
     await expect(client.send("POST", "/api/scan")).rejects.toMatchObject({
       name: "ApiError",
       status: 403,
-      code: "forbidden",
+      code: "origin_not_allowed",
       message: FORBIDDEN_ORIGIN_MESSAGE,
     });
+  });
+
+  it("keeps the server message for 403 forbidden and 401 unauthenticated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: { code: "forbidden", message: "Admins only" } }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ error: { code: "unauthenticated", message: "Unknown username or PIN" } }),
+            { status: 401, headers: { "Content-Type": "application/json" } }
+          )
+        )
+    );
+    const client = createClient("https://api.lan");
+    await expect(client.send("POST", "/api/scan")).rejects.toMatchObject({
+      status: 403,
+      code: "forbidden",
+      message: "Admins only",
+    });
+    await expect(client.send("POST", "/api/session", {})).rejects.toMatchObject({
+      status: 401,
+      code: "unauthenticated",
+      message: "Unknown username or PIN",
+    });
+  });
+
+  it("sends credentials on GET and on send", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } })
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient("https://api.lan");
+    await client.get("/api/session");
+    await client.send("POST", "/api/session", { username: "bob", pin: "1234" });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: "include" });
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ credentials: "include" });
   });
 
   it("handles 204 No Content without trying to parse JSON", async () => {

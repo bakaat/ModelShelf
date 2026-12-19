@@ -42,8 +42,9 @@ function buildQuery(q?: QueryParams): string {
   return qs ? `?${qs}` : "";
 }
 
-// A 403 "forbidden" is the api refusing a write from this page's origin
-// (auth always allows in v1), so say how to fix it.
+// Only the CORS refusal (code "origin_not_allowed") gets this copy. A 403
+// "forbidden" is a role refusal and a 401 means logged out; both keep the
+// server's own message.
 export const FORBIDDEN_ORIGIN_MESSAGE =
   "This address isn't in the allowed web origins. Add it in Settings → Access, or set CORS_ORIGINS.";
 
@@ -72,7 +73,7 @@ async function parseResponse<T>(res: Response): Promise<T> {
         const errRec = errObj as Record<string, unknown>;
         const code = typeof errRec.code === "string" && errRec.code ? errRec.code : "error";
         const message =
-          res.status === 403 && code === "forbidden"
+          res.status === 403 && code === "origin_not_allowed"
             ? FORBIDDEN_ORIGIN_MESSAGE
             : typeof errRec.message === "string" && errRec.message
               ? errRec.message
@@ -99,6 +100,7 @@ export function createClient(base: string): ApiClient {
   const get = async <T,>(path: string, q?: QueryParams): Promise<T> => {
     const res = await fetch(url(path, q), {
       method: "GET",
+      credentials: "include",
       headers: { Accept: "application/json" },
     });
     return parseResponse<T>(res);
@@ -118,6 +120,7 @@ export function createClient(base: string): ApiClient {
     }
     const res = await fetch(url(path, q), {
       method,
+      credentials: "include",
       headers,
       body: encoded,
     });

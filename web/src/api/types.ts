@@ -1,9 +1,23 @@
+export interface User {
+  id: number;
+  username: string;
+  name: string;
+  is_admin: boolean;
+  is_owner: boolean;
+}
+
+export interface SessionInfo {
+  user: User | null;
+  allow_signup: boolean;
+}
+
 export interface Health {
   status: "ok" | "db_unavailable";
   db: boolean;
   setup_completed: boolean;
   preview_max_mb: number;
   version: string;
+  upgrade?: boolean;
 }
 
 export interface SettingsValues {
@@ -13,6 +27,7 @@ export interface SettingsValues {
   preview_max_mb: number;
   model_subdir_names: string[];
   cors_origins: string[];
+  allow_signup: boolean;
 }
 
 export interface Settings {
@@ -118,6 +133,7 @@ export interface ListModelsQuery {
   folder?: string;
   tags?: string[];
   printed?: boolean;
+  printed_by?: "me";
   status?: "present" | "missing";
   sort?: "name" | "-name" | "added" | "-added" | "size" | "-size";
   page?: number;
@@ -150,6 +166,8 @@ export interface MissingItem {
 }
 
 export interface SetupPayload {
+  // Optional only until the setup wizard collects it (later task); the api requires it.
+  owner?: { username: string; name?: string; pin: string };
   settings: Partial<SettingsValues>;
   libraries: Array<{ path: string; label?: string }>;
 }
