@@ -1,4 +1,4 @@
-.PHONY: tools test-api test-web lint versions gates
+.PHONY: tools test-api test-web lint versions gates release-prep
 
 TEST_DATABASE_URL ?= postgres://modelshelf:modelshelf@localhost:5432/modelshelf_test?sslmode=disable
 export TEST_DATABASE_URL
@@ -24,5 +24,8 @@ lint:
 
 versions:
 	./scripts/check-version.sh
+
+release-prep:
+	./scripts/release-prep.sh
 
 gates: versions lint test-api test-web

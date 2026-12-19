@@ -187,13 +187,16 @@ cd web && npm run build
 
 ## Releasing
 
-The git tag `vX.Y.Z` (Semantic Versioning) is the release version. `web/package.json` and the top `CHANGELOG.md` entry must carry the same number; `make gates` checks that they match.
+A published GitHub Release `vX.Y.Z` (Semantic Versioning) is the release; nothing else publishes images. `web/package.json` and the top `CHANGELOG.md` entry must carry the same number; `make gates` checks that they match.
 
-1. Set the version in `web/package.json` (`cd web && npm version X.Y.Z --no-git-tag-version`) and date the CHANGELOG entry: `## [X.Y.Z] — YYYY-MM-DD`.
-2. Commit, merge to `main`, then tag and push: `git tag -s vX.Y.Z && git push origin vX.Y.Z`.
-3. CI checks the tag against both files, runs the gates, publishes `ghcr.io/bakaat/modelshelf-{api,web}` as `X.Y.Z`, `X.Y` and `latest`, and creates the GitHub Release with the CHANGELOG entry as its notes.
+1. On `main`, run `make release-prep`. It turns the top entry `## [X.Y.Z] — Unreleased` into today's date, checks it against `web/package.json`, and commits `CHANGELOG.md`.
+2. Push `main`.
+3. On GitHub, create a release: new tag `vX.Y.Z` on `main`, title `vX.Y.Z`. Leave the description empty to use the CHANGELOG entry. Publish it.
+4. CI checks the tag against both files and that it is on `main`, runs the gates, publishes `ghcr.io/bakaat/modelshelf-{api,web}` as `X.Y.Z`, `X.Y` and `latest` (a pre-release gets only `X.Y.Z`), and fills an empty release description from the CHANGELOG entry.
 
-Start the next entry as `## [X.Y+1.0] — Unreleased` and bump `web/package.json` to match.
+If the check fails, nothing is published: delete the release and its tag, fix, and publish again. Pushes to `main` and pull requests only run the gates and test-build the images.
+
+Start the next entry as `## [X.Y+1.0] — Unreleased` and bump `web/package.json` to match (`cd web && npm version X.Y+1.0 --no-git-tag-version`).
 
 ## License
 
