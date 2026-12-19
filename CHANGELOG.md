@@ -34,8 +34,11 @@ All notable changes to Model Shelf are listed here. The format follows
   Settings, Libraries, Rescan, rename, cover and missing-model review are
   admin-only.
 - **Printed records show the logged-in user** instead of `Local`.
-- **CORS:** credentials are allowed only for configured origins, and a
-  refused origin answers `403 origin_not_allowed`. The web container's nginx
+- **CORS:** once setup is done, cross-origin reads need a configured origin
+  (Settings → Access or `CORS_ORIGINS`); before 0.4 any origin could read
+  while none was configured. While setup is needed, any origin may read and
+  write, with credentials. A refused write answers
+  `403 origin_not_allowed`. The web container's nginx
   passes `X-Forwarded-Proto` through.
 
 ### Upgrading from 0.3
