@@ -560,6 +560,76 @@ func TestScanUsesGenericNamesFromSettings(t *testing.T) {
 	}
 }
 
+func TestScanUsesContainsNamesFromSettings(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	write(t, root, "model_x/model_x_pre_supported_stl/a.stl", "model_x/model_x_no_supports/b.stl", "Fantasy/Castle/c.stl")
+	lib := f.addLib(t, root)
+	f.run(t)
+	ms := f.models(t, lib)
+	for _, rel := range []string{"model_x/model_x_pre_supported_stl", "model_x/model_x_no_supports", "Fantasy/Castle"} {
+		if ms[rel].Status != "present" {
+			t.Fatalf("first scan: %s %+v (all %+v)", rel, ms[rel], ms)
+		}
+	}
+	if len(ms) != 3 {
+		t.Fatalf("first scan models %+v", ms)
+	}
+
+	if _, err := f.r.Settings.Update(ctx, map[string]json.RawMessage{"model_subdir_contains": json.RawMessage(`["support"]`)}); err != nil {
+		t.Fatal(err)
+	}
+	st := f.run(t)
+	if st.ModelsMissing != 2 || st.ModelsNew != 1 {
+		t.Fatalf("second scan %+v", st)
+	}
+	ms = f.models(t, lib)
+	want := map[string]string{
+		"model_x":                           "present",
+		"Fantasy/Castle":                    "present",
+		"model_x/model_x_pre_supported_stl": "missing",
+		"model_x/model_x_no_supports":       "missing",
+	}
+	if len(ms) != len(want) {
+		t.Fatalf("models %+v", ms)
+	}
+	for rel, status := range want {
+		if ms[rel].Status != status {
+			t.Errorf("%s: status %q want %q", rel, ms[rel].Status, status)
+		}
+	}
+	if n := f.count(t, `select count(*) from files where rel_path='model_x_pre_supported_stl/a.stl'`); n != 1 {
+		t.Errorf("merged file rel_path: count %d", n)
+	}
+	if s := suggestions(t, f); len(s) != 0 {
+		t.Errorf("rename suggestions %v", s)
+	}
+}
+
+// A model folder holding a single variant subfolder merges into a model with
+// the same files, so the old row gets a rename suggestion (CHANGELOG 0.4.1).
+func TestScanContainsMergeSuggestsRename(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	write(t, root, "model_y/model_y_supported_v2/a.stl", "model_y/model_y_supported_v2/b.stl")
+	lib := f.addLib(t, root)
+	f.run(t)
+	if _, err := f.r.Settings.Update(ctx, map[string]json.RawMessage{"model_subdir_contains": json.RawMessage(`["support"]`)}); err != nil {
+		t.Fatal(err)
+	}
+	f.run(t)
+	ms := f.models(t, lib)
+	if ms["model_y"].Status != "present" || ms["model_y/model_y_supported_v2"].Status != "missing" {
+		t.Fatalf("models %+v", ms)
+	}
+	want := [2]int64{ms["model_y/model_y_supported_v2"].ID, ms["model_y"].ID}
+	if s := suggestions(t, f); len(s) != 1 || s[want] != 1 {
+		t.Fatalf("suggestions %v want %v", s, want)
+	}
+}
+
 func TestNilThumbs(t *testing.T) {
 	f := newFixture(t)
 	f.r.Thumbs = nil

@@ -245,7 +245,7 @@ func (r *Runner) scan(ctx context.Context, id int64, libraryIDs []int64) (store.
 		if r.beforeLibrary != nil {
 			r.beforeLibrary(lib.ID)
 		}
-		reached, err := r.scanLibrary(ctx, id, lib, eff.Values.ModelSubdirNames, &st)
+		reached, err := r.scanLibrary(ctx, id, lib, eff.Values.ModelSubdirNames, eff.Values.ModelSubdirContains, &st)
 		if isGone(err) {
 			// Removed or deleted since the list was read: not a scan failure.
 			r.log().Info("library skipped: removed during scan", "library", lib.ID)
@@ -269,9 +269,9 @@ func (r *Runner) scan(ctx context.Context, id int64, libraryIDs []int64) (store.
 
 // scanLibrary syncs one library into st. It returns false, and leaves the
 // library's models untouched, when the root is unreachable.
-func (r *Runner) scanLibrary(ctx context.Context, id int64, lib store.Library, generic []string, st *store.ScanStatus) (bool, error) {
+func (r *Runner) scanLibrary(ctx context.Context, id int64, lib store.Library, exact, contains []string, st *store.ScanStatus) (bool, error) {
 	log := r.log().With("library", lib.ID)
-	models, err := detectRoot(lib.Path, generic, log)
+	models, err := detectRoot(lib.Path, exact, contains, log)
 	if err != nil {
 		log.Warn("library unreachable", "err", err)
 		return false, r.Store.SetLibraryStatus(ctx, lib.ID, "unreachable", &id)
@@ -309,7 +309,7 @@ var errEmptyRoot = errors.New("library root is empty")
 // detectRoot walks root. An error means the root is unreachable: missing,
 // unreadable, empty (only ignored entries count as empty, e.g. an unmounted
 // share), or failing mid-walk.
-func detectRoot(root string, generic []string, log *slog.Logger) ([]detect.ModelDir, error) {
+func detectRoot(root string, exact, contains []string, log *slog.Logger) ([]detect.ModelDir, error) {
 	ents, err := os.ReadDir(root)
 	if err != nil {
 		return nil, err
@@ -317,7 +317,7 @@ func detectRoot(root string, generic []string, log *slog.Logger) ([]detect.Model
 	if !slices.ContainsFunc(ents, func(e os.DirEntry) bool { return !fsafe.Ignored(e.Name()) }) {
 		return nil, errEmptyRoot
 	}
-	models, warnings, err := detect.Detect(os.DirFS(root), generic)
+	models, warnings, err := detect.Detect(os.DirFS(root), exact, contains)
 	if err != nil {
 		return nil, err
 	}
