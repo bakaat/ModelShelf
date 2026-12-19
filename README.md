@@ -145,7 +145,7 @@ The **owner** is the admin created during setup. The owner cannot be demoted or 
      NPM must reach `modelshelf-api`: either attach it to NPM's Docker network, or publish its port (for example `ports: ["8081:8080"]` in compose, or the **API Port** field in the Unraid template) and point the proxy host at `http://<host>:8081`. Publish the api only on a trusted LAN.
   2. Until setup completes (and `CORS_ORIGINS` is empty), the API allows any origin so the setup wizard can connect from the browser.
   3. On step 4 (**Access**) of the setup wizard, your current web origin (`https://models.example.com`) is pre-filled in **Allowed CORS origins**. Once saved, only listed origins can write to the API.
-  4. The session cookie is `SameSite=Lax`, so the web and api hostnames must be **same-site** (for example `shelf.home.lan` and `api.home.lan`, not unrelated domains), and `CORS_ORIGINS` must list the web origin. Otherwise login appears to succeed but the next request is logged out.
+  4. The session cookie is `SameSite=Lax`, so the web and api hostnames must be **same-site** (for example `shelf.home.lan` and `api.home.lan`, not unrelated domains), and the allowed origins must include the web origin (**Settings → Access** or `CORS_ORIGINS`, either works). Otherwise login appears to succeed but the next request is logged out.
   5. If `API_URL` is not set and `/api/` is not proxied, the browser prompts once for the API server address and stores it in `localStorage`.
 
 ---

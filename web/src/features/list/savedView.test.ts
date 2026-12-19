@@ -23,4 +23,9 @@ describe("savedView", () => {
     window.localStorage.setItem("modelshelf.listState.2", "[1]");
     expect(loadView(2)).toBeNull();
   });
+
+  it("ignores a malformed tags field", () => {
+    window.localStorage.setItem("modelshelf.listState.2", JSON.stringify({ sort: "name", tags: "x" }));
+    expect(loadView(2)).toEqual({ sort: "name" });
+  });
 });

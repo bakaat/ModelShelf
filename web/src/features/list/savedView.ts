@@ -16,7 +16,11 @@ export function loadView(userId: number): SavedView | null {
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    return parsed as SavedView;
+    const v = parsed as SavedView;
+    if (v.tags !== undefined && !(Array.isArray(v.tags) && v.tags.every((t) => typeof t === "string"))) {
+      delete v.tags;
+    }
+    return v;
   } catch {
     return null;
   }
