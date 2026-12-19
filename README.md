@@ -100,7 +100,7 @@ Copy [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into a new Compose
 | `PREVIEW_MAX_MB` | `150` | Max STL/OBJ size in MB for browser 3D preview |
 | `MODEL_SUBDIR_NAMES` | `files,stl,stls,obj,parts,supported,unsupported,presupported,models` | Generic subfolders promoted to parent model |
 | `CORS_ORIGINS` | *(empty)* | Comma-separated allowed origins (NPM mode only) |
-| `ALLOW_SIGNUP` | `false` | `true` lets visitors create a standard account from the header |
+| `ALLOW_SIGNUP` | `false` | `true` lets visitors create a standard account from the login popup |
 
 #### `modelshelf-web`
 
@@ -133,7 +133,7 @@ The **owner** is the admin created during setup. The owner cannot be demoted or 
 
 **First run:** the last setup step creates the owner. **Upgrading from 0.3:** the wizard opens prefilled and asks for the owner account; libraries, tags and prints are kept (the old `Local` user becomes the owner).
 
-**Sign-up:** off by default. Turn on **Allow sign-up from the login popup** in **Settings** (the block below Users), or set `ALLOW_SIGNUP=true` (which locks the switch). Visitors then see **Sign up** in the header and get standard accounts.
+**Sign-up:** off by default. Turn on **Allow sign-up from the login popup** in **Settings** (the block below Users), or set `ALLOW_SIGNUP=true` (which locks the switch). Visitors then see **Create account** in the login popup and get standard accounts.
 
 ---
 

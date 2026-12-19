@@ -13,7 +13,8 @@ All notable changes to Model Shelf are listed here. The format follows
   The first admin is the owner: the owner cannot be demoted or deleted.
   Sessions use the `modelshelf_session` cookie (one year, `HttpOnly`,
   `SameSite=Lax`, `Secure` over HTTPS).
-- **Login, logout and optional sign-up** from the header. Sign-up creates a
+- **Login, logout and optional sign-up.** Login is in the header; sign-up is
+  a **Create account** link in the login popup. Sign-up creates a
   standard account and is off by default; the `allow_signup` setting (or
   `ALLOW_SIGNUP`, which locks the field) turns it on.
 - **Settings → Your account and Users.** Everyone can change their own name,
