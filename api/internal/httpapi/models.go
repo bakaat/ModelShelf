@@ -131,6 +131,9 @@ func toFolderResponse(n store.FolderNode) folderResponse {
 	}
 }
 
+// errUnauthenticated is returned by parseListQuery when a filter needs a login.
+var errUnauthenticated = errors.New("Log in to do that")
+
 // parseListQuery parses and validates /api/models query parameters.
 func parseListQuery(r *http.Request) (store.ListQuery, error) {
 	vals := r.URL.Query()
@@ -172,6 +175,17 @@ func parseListQuery(r *http.Request) (store.ListQuery, error) {
 		default:
 			return q, errors.New("printed must be true or false")
 		}
+		// printed_by only qualifies printed; alone it is ignored.
+		if by := vals.Get("printed_by"); by != "" {
+			if by != "me" {
+				return q, errors.New("printed_by must be me")
+			}
+			u := auth.Current(r)
+			if !u.LoggedIn() {
+				return q, errUnauthenticated
+			}
+			q.PrintedBy = u.ID
+		}
 	}
 
 	status := vals.Get("status")
@@ -198,6 +212,10 @@ func parseListQuery(r *http.Request) (store.ListQuery, error) {
 
 func (s *server) listModels(w http.ResponseWriter, r *http.Request) {
 	q, err := parseListQuery(r)
+	if errors.Is(err, errUnauthenticated) {
+		writeError(w, http.StatusUnauthorized, codeUnauthenticated, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, codeBadRequest, err.Error())
 		return

@@ -483,3 +483,44 @@ func TestPutCover(t *testing.T) {
 	}
 	wantStatus(t, e.do(t, "PUT", "/api/models/9999/cover", map[string]any{"file_id": a}), http.StatusNotFound, "not_found")
 }
+
+func TestListPrintedByMe(t *testing.T) {
+	e := newEnv(t, nil)
+	e.writeFiles(t, "prints/Dragon/dragon.stl", "prints/Benchy/benchy.stl")
+	e.addLibrary(t, "prints")
+	e.scan(t)
+	dragon, benchy := e.modelID(t, "Dragon"), e.modelID(t, "Benchy")
+	bob := e.login(t, "bob", false)
+	wantStatus(t, e.do(t, "PUT", fmt.Sprintf("/api/models/%d/printed", dragon), nil), http.StatusNoContent, "")
+	wantStatus(t, e.doAs(t, bob, "PUT", fmt.Sprintf("/api/models/%d/printed", benchy), nil), http.StatusNoContent, "")
+
+	ids := func(cookie, query string) []int64 {
+		rec := e.doAs(t, cookie, "GET", "/api/models?"+query, nil)
+		wantStatus(t, rec, http.StatusOK, "")
+		var out []int64
+		for _, it := range decode[listJSON](t, rec).Items {
+			out = append(out, it.ID)
+		}
+		return out
+	}
+	admin := e.cookie
+	if got := ids(admin, "printed=true&printed_by=me"); !reflect.DeepEqual(got, []int64{dragon}) {
+		t.Errorf("admin printed by me = %v", got)
+	}
+	if got := ids(admin, "printed=false&printed_by=me"); !reflect.DeepEqual(got, []int64{benchy}) {
+		t.Errorf("admin not printed by me = %v", got)
+	}
+	if got := ids(bob, "printed=true&printed_by=me"); !reflect.DeepEqual(got, []int64{benchy}) {
+		t.Errorf("bob printed by me = %v", got)
+	}
+	if got := ids(bob, "printed_by=me"); len(got) != 2 {
+		t.Errorf("printed_by without printed = %v, want both models", got)
+	}
+	wantStatus(t, e.do(t, "GET", "/api/models?printed=true&printed_by=you", nil), http.StatusBadRequest, "bad_request")
+}
+
+func TestListPrintedByMeAnon401(t *testing.T) {
+	e := newEnv(t, nil)
+	wantStatus(t, e.doAnon(t, "GET", "/api/models?printed=true&printed_by=me", nil), http.StatusUnauthorized, "unauthenticated")
+	wantStatus(t, e.doAnon(t, "GET", "/api/models?printed=true", nil), http.StatusOK, "")
+}
