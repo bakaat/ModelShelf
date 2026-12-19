@@ -1,7 +1,7 @@
 import { Brand } from "../../ui/Brand";
 import { AccountControl } from "../auth/AccountControl";
 import { useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../../api/context";
 import { useSession, useSettings, useUpdateSettings } from "../../api/hooks";
 import type { SettingsValues, User } from "../../api/types";
@@ -11,12 +11,63 @@ import { UsersSection } from "./UsersSection";
 import { LibraryManager } from "./LibraryManager";
 import { SettingsForm, unlockedSettingsPatch } from "./SettingsForm";
 
-function AdminSections({ self }: { self: User }) {
+type Tab = "general" | "account" | "users";
+
+const TAB_LABELS: Record<Tab, string> = { general: "General", account: "Account", users: "Users" };
+
+function UsersTab({ self }: { self: User }) {
+  const settingsQuery = useSettings();
+  // The sign-up switch saves on its own, apart from the Save settings form.
+  const signupUpdate = useUpdateSettings();
+
+  return (
+    <>
+      <section
+        className="stack"
+        style={{
+          padding: 18,
+          background: "var(--surface)",
+          border: "1px solid var(--line)",
+          borderRadius: 10,
+        }}
+      >
+        <UsersSection self={self} />
+      </section>
+
+      {settingsQuery.data && (
+        <section
+          className="stack"
+          style={{
+            padding: 18,
+            background: "var(--surface)",
+            border: "1px solid var(--line)",
+            borderRadius: 10,
+          }}
+        >
+          <SettingsForm
+            value={settingsQuery.data.values}
+            locked={settingsQuery.data.locked}
+            section="signup"
+            disabled={signupUpdate.isPending}
+            onChange={(next) => signupUpdate.mutate({ allow_signup: next.allow_signup })}
+          />
+          {signupUpdate.isError && (
+            <div className="alert-error" role="alert">
+              {signupUpdate.error instanceof Error
+                ? signupUpdate.error.message
+                : "Could not save sign-up setting"}
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+function GeneralTab() {
   const { base, resetApiBase } = useApi();
   const settingsQuery = useSettings();
   const updateSettings = useUpdateSettings();
-  // The sign-up switch saves on its own, apart from the Save settings form.
-  const signupUpdate = useUpdateSettings();
 
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -66,45 +117,6 @@ function AdminSections({ self }: { self: User }) {
 
   return (
     <>
-      <section
-        className="stack"
-        style={{
-          padding: 18,
-          background: "var(--surface)",
-          border: "1px solid var(--line)",
-          borderRadius: 10,
-        }}
-      >
-        <UsersSection self={self} />
-      </section>
-
-      {settingsQuery.data && (
-        <section
-          className="stack"
-          style={{
-            padding: 18,
-            background: "var(--surface)",
-            border: "1px solid var(--line)",
-            borderRadius: 10,
-          }}
-        >
-          <SettingsForm
-            value={settingsQuery.data.values}
-            locked={settingsQuery.data.locked}
-            section="signup"
-            disabled={signupUpdate.isPending}
-            onChange={(next) => signupUpdate.mutate({ allow_signup: next.allow_signup })}
-          />
-          {signupUpdate.isError && (
-            <div className="alert-error" role="alert">
-              {signupUpdate.error instanceof Error
-                ? signupUpdate.error.message
-                : "Could not save sign-up setting"}
-            </div>
-          )}
-        </section>
-      )}
-
       <section
         className="stack"
         style={{
@@ -228,10 +240,15 @@ function AdminSections({ self }: { self: User }) {
 
 export function SettingsPage() {
   const session = useSession();
+  const [params, setParams] = useSearchParams();
   const me = session.data?.user ?? null;
 
   if (session.isPending || !session.data) return <p className="muted">Loading…</p>;
   if (!me) return <Navigate to="/" replace />;
+
+  const tabs: Tab[] = me.is_admin ? ["general", "account", "users"] : ["account"];
+  const requested = params.get("tab") as Tab | null;
+  const tab: Tab = requested && tabs.includes(requested) ? requested : tabs[0];
 
   return (
     <div style={{ maxWidth: 920, margin: "0 auto", padding: "16px" }} className="stack">
@@ -256,19 +273,46 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <section
-        className="stack"
-        style={{
-          padding: 18,
-          background: "var(--surface)",
-          border: "1px solid var(--line)",
-          borderRadius: 10,
-        }}
-      >
-        <AccountSection user={me} />
-      </section>
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="Settings sections" className="row" style={{ gap: 6 }}>
+          {tabs.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              id={`settings-tab-${t}`}
+              aria-selected={t === tab}
+              aria-controls="settings-panel"
+              className={t === tab ? "primary" : undefined}
+              onClick={() => setParams({ tab: t }, { replace: true })}
+            >
+              {TAB_LABELS[t]}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {me.is_admin && <AdminSections self={me} />}
+      <div
+        id="settings-panel"
+        className="stack"
+        {...(tabs.length > 1 && { role: "tabpanel", "aria-labelledby": `settings-tab-${tab}` })}
+      >
+        {tab === "general" && <GeneralTab />}
+        {tab === "account" && (
+          <section
+            className="stack"
+            style={{
+              padding: 18,
+              background: "var(--surface)",
+              border: "1px solid var(--line)",
+              borderRadius: 10,
+            }}
+          >
+            <AccountSection user={me} />
+          </section>
+        )}
+        {tab === "users" && <UsersTab self={me} />}
+      </div>
     </div>
   );
 }

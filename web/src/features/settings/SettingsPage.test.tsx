@@ -28,7 +28,10 @@ const settingsBody = {
   mount_base: "/libraries",
 };
 
-function renderAt(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+function renderAt(
+  handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
+  path = "/settings"
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
@@ -40,7 +43,7 @@ function renderAt(handler: (url: string, init?: RequestInit) => Response | Promi
   render(
     <QueryClientProvider client={qc}>
       <ApiClientProvider initialBase="">
-        <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/" element={<div>Home Catalogue</div>} />
@@ -150,6 +153,7 @@ describe("SettingsPage", () => {
     expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Libraries" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Allow sign-up from the login popup/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
 
     const nameInput = screen.getByLabelText("Name");
     await user.clear(nameInput);
@@ -186,7 +190,7 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("PINs do not match")).toBeInTheDocument();
   });
 
-  it("shows admins Users, the sign-up switch and Libraries, in that order", async () => {
+  it("gives admins General, Account and Users tabs, General first", async () => {
     let put: unknown = null;
     renderAt((url, init) => {
       if (url === "/api/session") return sessionJson(adminUser);
@@ -200,20 +204,47 @@ describe("SettingsPage", () => {
       return json({});
     });
     const user = userEvent.setup();
-    const headings = await screen.findAllByRole("heading", { level: 2 });
-    const names = headings.map((h) => h.textContent);
-    expect(names.slice(0, 3)).toEqual(["Your account", "Users", "Libraries"]);
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Account", "Users"]);
+    expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Libraries" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Application settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Your account" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Account" }));
+    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Libraries" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Users" }));
+    const usersHeading = await screen.findByRole("heading", { name: "Users" });
     const toggle = await screen.findByLabelText(/Allow sign-up from the login popup/);
     expect(
-      screen.getByRole("heading", { name: "Users" }).compareDocumentPosition(toggle) &
-        Node.DOCUMENT_POSITION_FOLLOWING
+      usersHeading.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(
-      toggle.compareDocumentPosition(screen.getByRole("heading", { name: "Libraries" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Your account" })).not.toBeInTheDocument();
     await user.click(toggle);
     await waitFor(() => expect(put).toEqual({ allow_signup: true }));
+  });
+
+  it("opens the tab named in the URL", async () => {
+    renderAt((url) => {
+      if (url === "/api/session") return sessionJson(adminUser);
+      if (url === "/api/users") return json({ users: [adminUser] });
+      if (url === "/api/settings") return json(settingsBody);
+      return json({});
+    }, "/settings?tab=account");
+    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("falls back to Account when a standard user asks for an admin tab", async () => {
+    renderAt(
+      (url) => (url === "/api/session" ? sessionJson(standardUser) : json({})),
+      "/settings?tab=users"
+    );
+    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
   });
 
   it("disables the sign-up switch when set by environment", async () => {
@@ -223,7 +254,7 @@ describe("SettingsPage", () => {
       if (url === "/api/settings") return json({ ...settingsBody, locked: { allow_signup: true } });
       if (url === "/api/libraries") return json({ libraries: [] });
       return json({});
-    });
+    }, "/settings?tab=users");
     const toggle = await screen.findByLabelText(/Allow sign-up from the login popup/);
     expect(toggle).toBeDisabled();
     expect(screen.getAllByText("Set by environment").length).toBeGreaterThan(0);
@@ -239,13 +270,14 @@ describe("SettingsPage", () => {
       if (url === "/api/settings") return json(settingsBody);
       if (url === "/api/libraries") return json({ libraries: [] });
       return json({});
-    });
+    }, "/settings?tab=users");
     const user = userEvent.setup();
     const toggle = await screen.findByLabelText(/Allow sign-up from the login popup/);
     await user.click(toggle);
     expect(await screen.findByText("allow_signup is set by environment")).toBeInTheDocument();
     expect(toggle).not.toBeChecked();
     expect(toggle).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "Save settings" })).not.toBeDisabled();
+    await user.click(screen.getByRole("tab", { name: "General" }));
+    expect(await screen.findByRole("button", { name: "Save settings" })).not.toBeDisabled();
   });
 });

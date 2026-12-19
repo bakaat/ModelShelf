@@ -17,9 +17,10 @@ All notable changes to Model Shelf are listed here. The format follows
   a **Create account** link in the login popup. Sign-up creates a
   standard account and is off by default; the `allow_signup` setting (or
   `ALLOW_SIGNUP`, which locks the field) turns it on.
-- **Settings → Your account and Users.** Everyone can change their own name,
-  username and PIN. Admins create users, change PINs and types, and delete
-  users.
+- **Settings tabs: General, Account and Users.** On Account everyone can
+  change their own name, username and PIN. On Users admins create users,
+  change PINs and types, and delete users. General holds libraries, app
+  settings and the read-only environment; standard users see only Account.
 - **Printed by me / by anyone.** The Printed filter can show models you
   printed or models anyone printed.
 - **Remembered view.** Sort, list view and filters are saved per user and
