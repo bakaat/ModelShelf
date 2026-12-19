@@ -41,12 +41,31 @@ type rec struct {
 }
 
 // Detect walks fsys and returns model directories sorted by RelPath, each with
-// its files sorted by RelPath. generic holds folder names (compared
-// case-insensitively) that are not model names themselves.
-func Detect(fsys fs.FS, generic []string) ([]ModelDir, []Warning, error) {
-	gen := make(map[string]bool, len(generic))
-	for _, g := range generic {
+// its files sorted by RelPath. A folder is generic (not a model name itself)
+// if its name equals an exact entry or contains a contains entry; both
+// ignore case, and empty contains entries are skipped.
+func Detect(fsys fs.FS, exact, contains []string) ([]ModelDir, []Warning, error) {
+	gen := make(map[string]bool, len(exact))
+	for _, g := range exact {
 		gen[strings.ToLower(g)] = true
+	}
+	var parts []string
+	for _, c := range contains {
+		if c != "" {
+			parts = append(parts, strings.ToLower(c))
+		}
+	}
+	isGeneric := func(name string) bool {
+		name = strings.ToLower(name)
+		if gen[name] {
+			return true
+		}
+		for _, c := range parts {
+			if strings.Contains(name, c) {
+				return true
+			}
+		}
+		return false
 	}
 
 	var recs []rec
@@ -93,10 +112,10 @@ func Detect(fsys fs.FS, generic []string) ([]ModelDir, []Warning, error) {
 	cands := map[string]bool{}
 	for h := range holders {
 		d := h
-		for gen[strings.ToLower(path.Base(d))] && path.Dir(d) != "." {
+		for isGeneric(path.Base(d)) && path.Dir(d) != "." {
 			d = path.Dir(d)
 		}
-		if gen[strings.ToLower(path.Base(d))] {
+		if isGeneric(path.Base(d)) {
 			// climb stopped at the library root: keep the original holder
 			warnings = append(warnings, Warning{Path: h, Msg: "model folder has a generic name and no parent folder to promote to"})
 			d = h

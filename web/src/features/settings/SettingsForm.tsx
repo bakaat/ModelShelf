@@ -19,6 +19,8 @@ export function unlockedSettingsPatch(
   if (!locked.scan_workers) patch.scan_workers = values.scan_workers;
   if (!locked.preview_max_mb) patch.preview_max_mb = values.preview_max_mb;
   if (!locked.model_subdir_names) patch.model_subdir_names = values.model_subdir_names;
+  if (!locked.model_subdir_contains && values.model_subdir_contains)
+    patch.model_subdir_contains = values.model_subdir_contains;
   if (!locked.cors_origins) patch.cors_origins = values.cors_origins;
   return patch;
 }
@@ -49,6 +51,8 @@ export function SettingsForm({
   const [workersText, setWorkersText] = useState(() => String(value.scan_workers));
   const [previewText, setPreviewText] = useState(() => String(value.preview_max_mb));
   const [subdirsText, setSubdirsText] = useState(() => value.model_subdir_names.join(", "));
+  const contains = value.model_subdir_contains ?? [];
+  const [containsText, setContainsText] = useState(() => contains.join(", "));
   const [originsText, setOriginsText] = useState(() => value.cors_origins.join("\n"));
 
   // When a value changes from outside (load, save, reset), resync its text
@@ -69,6 +73,11 @@ export function SettingsForm({
       sameList(parseList(prev, /,/), value.model_subdir_names)
         ? prev
         : value.model_subdir_names.join(", ")
+    );
+  }
+  if (synced.model_subdir_contains !== value.model_subdir_contains) {
+    setContainsText((prev) =>
+      sameList(parseList(prev, /,/), contains) ? prev : contains.join(", ")
     );
   }
   if (synced.cors_origins !== value.cors_origins) {
@@ -202,6 +211,32 @@ export function SettingsForm({
               model.
             </span>
           </label>
+
+          {/* An api older than 0.4.1 omits this list and would reject it on save. */}
+          {value.model_subdir_contains !== undefined && (
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="row">
+                <span>Generic subfolder name contains</span>
+                <LockedBadge isLocked={locked.model_subdir_contains} />
+              </span>
+              <input
+                type="text"
+                className="input mono"
+                value={containsText}
+                disabled={Boolean(locked.model_subdir_contains)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setContainsText(raw);
+                  onChange({ ...value, model_subdir_contains: parseList(raw, /,/) });
+                }}
+              />
+              <span className="muted" style={{ fontSize: 12 }}>
+                Comma-separated text (e.g. support). A subfolder whose name contains any of these
+                is promoted to its parent model, like the names above. It matches anywhere in the
+                name: stl would also match Castle. Leave empty to turn off.
+              </span>
+            </label>
+          )}
         </div>
       )}
 

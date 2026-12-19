@@ -26,6 +26,8 @@ export interface SettingsValues {
   scan_workers: number;
   preview_max_mb: number;
   model_subdir_names: string[];
+  /** Absent when the api is older than 0.4.1; treat as empty. */
+  model_subdir_contains?: string[];
   cors_origins: string[];
   allow_signup: boolean;
 }

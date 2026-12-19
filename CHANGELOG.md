@@ -4,6 +4,26 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] — 2026-12-19
+
+### Added
+
+- **Generic subfolder "contains" list.** Settings → Scanning has a second
+  list, **Generic subfolder name contains** (or `MODEL_SUBDIR_CONTAINS`,
+  which locks the field). A subfolder whose name contains any entry, ignoring
+  case, is promoted to its parent model like an exact generic name. For
+  example `support` turns `model_x/model_x_pre_supported_stl` and
+  `model_x/model_x_no_supports` into one model `model_x`. It is empty by
+  default, so existing libraries scan as before. An entry matches anywhere in
+  a folder name, model folders included: `stl` would also match `Castle` and
+  merge it, with its sibling models, into the parent folder.
+- After you add an entry, the next scan (scheduled or **Scan now**; saving
+  does not start one) merges the matching models. The old split models move
+  to **Missing models**, and their tags, notes and print records stay there.
+  An old model that held most of the merged files gets a rename suggestion;
+  for the others, pick the merged model in **Missing models** to migrate
+  them.
+
 ## [0.4.0] — 2026-12-19
 
 ### Added

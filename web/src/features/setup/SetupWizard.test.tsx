@@ -19,6 +19,7 @@ const settingsBody = {
     scan_workers: 2,
     preview_max_mb: 150,
     model_subdir_names: ["stl"],
+    model_subdir_contains: [],
     cors_origins: [],
     allow_signup: false,
   },

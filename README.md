@@ -15,6 +15,7 @@ Self-hosted, read-only catalogue and browser for 3D-printing model libraries (ST
 - **No path exposure:** Files are addressed by database ID only; symlinks are never followed.
 - **Browser-friendly 3D preview & downloads:** Lazy-loaded Three.js STL/OBJ preview (with a configurable size guard), HTTP `Range` support, and streaming uncompressed `.zip` download of whole model folders.
 - **Media preview:** The details page plays `.mp4`, `.m4v`, `.webm` and `.mov` videos next to the model's images (videos first, then the cover, then the other images). Videos stream with `Range` requests and are never thumbnailed. The frame button on an image makes it the model's cover; rescans keep that choice.
+- **Model detection:** A folder that directly holds `.stl`, `.obj` or `.zip` files is a model; everything beneath it belongs to it. Generic subfolders (`Dragon/files/*.stl`) are promoted to their parent model: by exact name (`MODEL_SUBDIR_NAMES`) or, since 0.4.1, by name fragment (`MODEL_SUBDIR_CONTAINS`, e.g. `support` merges `model_x/model_x_pre_supported_stl` and `model_x/model_x_no_supports` into `model_x`). Both lists are in **Settings → Scanning**; changes apply at the next scan.
 - **Folder browser:** The Files section opens on the model root and lists its files and subfolders; click a subfolder to open it, **Up** to go back. **Download current folder** zips the files in view, **Download all files** zips every model file. Zips and the list leave out images and videos, which appear in the preview box.
 - **Move & rename recovery:** Missing folders are detected on scan, matched by file fingerprint, and can migrate their tags, printed history, and custom display names onto the renamed folder.
 
@@ -101,6 +102,7 @@ Copy [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into a new Compose
 | `SCAN_WORKERS` | `2` | Thumbnail generation concurrency (`1`–`16`) |
 | `PREVIEW_MAX_MB` | `150` | Max STL/OBJ size in MB for browser 3D preview |
 | `MODEL_SUBDIR_NAMES` | `files,stl,stls,obj,parts,supported,unsupported,presupported,models` | Generic subfolders promoted to parent model |
+| `MODEL_SUBDIR_CONTAINS` | *(empty)* | Comma-separated text; subfolders whose name contains any of it (ignoring case) are also promoted to parent model. Matches anywhere in a name, model folders included: `stl` also matches `Castle` |
 | `CORS_ORIGINS` | *(empty)* | Comma-separated allowed origins (NPM mode only) |
 | `ALLOW_SIGNUP` | `false` | `true` lets visitors create a standard account from the login popup |
 

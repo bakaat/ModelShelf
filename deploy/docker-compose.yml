@@ -67,6 +67,7 @@ services:
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-}
       PREVIEW_MAX_MB: ${PREVIEW_MAX_MB:-}
       MODEL_SUBDIR_NAMES: ${MODEL_SUBDIR_NAMES:-}
+      MODEL_SUBDIR_CONTAINS: ${MODEL_SUBDIR_CONTAINS:-}
     volumes:
       - ./appdata/data:/data
       # Mount one or more 3D-model shares read-only under /libraries, then choose libraries in the UI:
