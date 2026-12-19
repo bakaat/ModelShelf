@@ -47,6 +47,7 @@ function renderAt(
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/account" element={<div>Account Page</div>} />
             <Route path="/" element={<div>Home Catalogue</div>} />
           </Routes>
         </MemoryRouter>
@@ -140,59 +141,12 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("Home Catalogue")).toBeInTheDocument();
   });
 
-  it("shows standard users only Your account, and saves it", async () => {
-    let patched: unknown = null;
-    renderAt((url, init) => {
-      if (url === "/api/session") return sessionJson(standardUser);
-      if (url === "/api/me" && init?.method === "PATCH") {
-        patched = JSON.parse(String(init.body));
-        return json({ user: { ...standardUser, name: "Robert" } });
-      }
-      return json({});
-    });
-    const user = userEvent.setup();
-    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Libraries" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Allow sign-up from the login popup/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-
-    const nameInput = screen.getByLabelText("Name");
-    await user.clear(nameInput);
-    await user.type(nameInput, "Robert");
-    await user.type(screen.getByLabelText("New PIN"), "1234");
-    await user.type(screen.getByLabelText("Repeat new PIN"), "1234");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
-    expect(patched).toEqual({ name: "Robert", pin: "1234" });
-  });
-
-  it("shows the server error when saving the account fails", async () => {
-    renderAt((url, init) => {
-      if (url === "/api/session") return sessionJson(standardUser);
-      if (url === "/api/me" && init?.method === "PATCH") {
-        return json({ error: { code: "conflict", message: "Username is taken" } }, 409);
-      }
-      return json({});
-    });
-    const user = userEvent.setup();
-    const username = await screen.findByLabelText("Username");
-    await user.clear(username);
-    await user.type(username, "boss");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Username is taken")).toBeInTheDocument();
-  });
-
-  it("rejects mismatched new PINs before sending", async () => {
+  it("sends standard users to /account", async () => {
     renderAt((url) => (url === "/api/session" ? sessionJson(standardUser) : json({})));
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("New PIN"), "1234");
-    await user.type(screen.getByLabelText("Repeat new PIN"), "1235");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("PINs do not match")).toBeInTheDocument();
+    expect(await screen.findByText("Account Page")).toBeInTheDocument();
   });
 
-  it("gives admins General, Account and Users tabs, General first", async () => {
+  it("gives admins General and Users tabs, General first", async () => {
     let put: unknown = null;
     renderAt((url, init) => {
       if (url === "/api/session") return sessionJson(adminUser);
@@ -207,16 +161,12 @@ describe("SettingsPage", () => {
     });
     const user = userEvent.setup();
     const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Account", "Users"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["General", "Users"]);
     expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("heading", { name: "Libraries" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Application settings" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Your account" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Account" }));
-    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Libraries" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Users" }));
     const usersHeading = await screen.findByRole("heading", { name: "Users" });
@@ -235,17 +185,25 @@ describe("SettingsPage", () => {
       if (url === "/api/users") return json({ users: [adminUser] });
       if (url === "/api/settings") return json(settingsBody);
       return json({});
-    }, "/settings?tab=account");
-    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
+    }, "/settings?tab=users");
+    expect(await screen.findByRole("heading", { name: "Users" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Users" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("falls back to Account when a standard user asks for an admin tab", async () => {
+  it("sends the old Account tab link to /account", async () => {
+    renderAt(
+      (url) => (url === "/api/session" ? sessionJson(adminUser) : json({})),
+      "/settings?tab=account"
+    );
+    expect(await screen.findByText("Account Page")).toBeInTheDocument();
+  });
+
+  it("sends a standard user asking for an admin tab to /account", async () => {
     renderAt(
       (url) => (url === "/api/session" ? sessionJson(standardUser) : json({})),
       "/settings?tab=users"
     );
-    expect(await screen.findByRole("heading", { name: "Your account" })).toBeInTheDocument();
+    expect(await screen.findByText("Account Page")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Users" })).not.toBeInTheDocument();
   });
 

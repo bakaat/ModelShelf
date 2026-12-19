@@ -4,6 +4,18 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] — 2026-12-19
+
+### Changed
+
+- **Your account moved to the username.** Click your username in the header
+  to open **Your account** (`/account`): name, username and PIN. **Settings**
+  now holds only the admin tabs, **General** and **Users**, and opens on
+  General. Standard users no longer see a Settings link. Old
+  `/settings?tab=account` links, and standard users opening `/settings`, go
+  to `/account`. Logout works as before: on Settings or Your account it goes
+  to the catalogue, elsewhere the page stays.
+
 ## [0.4.1] — 2026-12-19
 
 ### Added

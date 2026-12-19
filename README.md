@@ -128,7 +128,7 @@ Model Shelf has user accounts: a username (1–32 letters and digits, not case-s
 | Who | Can |
 |---|---|
 | Not logged in | Browse, search, filter, view, download, see the missing list |
-| Standard | Also mark/unmark models printed (their own record), add/remove tags, edit their own name, username and PIN |
+| Standard | Also mark/unmark models printed (their own record), add/remove tags, edit their own name, username and PIN (click your username in the header) |
 | Admin | Also rename models, set covers, review missing models, Rescan, Settings (libraries, access, server address), manage users, switch sign-up on or off |
 
 The **owner** is the admin created during setup. The owner cannot be demoted or deleted, and nobody can delete their own account.
