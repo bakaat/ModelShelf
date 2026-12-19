@@ -29,7 +29,7 @@ export function AccountControl({ showSettings = true }: { showSettings?: boolean
         <button type="button" onClick={() => setOpen(true)}>
           Login
         </button>
-        <LoginDialog open={open} onClose={() => setOpen(false)} allowSignup={allow_signup} />
+        {open && <LoginDialog onClose={() => setOpen(false)} allowSignup={allow_signup} />}
       </>
     );
   }

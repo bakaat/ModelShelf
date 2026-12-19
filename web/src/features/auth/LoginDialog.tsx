@@ -2,12 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useLogin, useSignup } from "../../api/hooks";
 
 export interface LoginDialogProps {
-  open: boolean;
   onClose: () => void;
   allowSignup: boolean;
 }
 
-export function LoginDialog({ open, onClose, allowSignup }: LoginDialogProps) {
+export function LoginDialog({ onClose, allowSignup }: LoginDialogProps) {
   const login = useLogin();
   const signup = useSignup();
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -18,15 +17,12 @@ export function LoginDialog({ open, onClose, allowSignup }: LoginDialogProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, [onClose]);
 
   const signingUp = mode === "signup" && allowSignup;
   const busy = login.isPending || signup.isPending;

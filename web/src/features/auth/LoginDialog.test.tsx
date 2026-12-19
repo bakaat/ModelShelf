@@ -164,6 +164,23 @@ describe("AccountControl and LoginDialog", () => {
     await waitFor(() => expect(screen.getByLabelText("path")).toHaveTextContent(/^\/$/));
   });
 
+  it("forgets fields and error when closed", async () => {
+    mockApi({ loginOk: false });
+    renderControl();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Login" }));
+    await user.type(screen.getByLabelText("Username"), "bob");
+    await user.type(screen.getByLabelText("PIN"), "1234");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await screen.findByText("Unknown username or PIN");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Login" }));
+    expect(screen.getByLabelText("Username")).toHaveValue("");
+    expect(screen.getByLabelText("PIN")).toHaveValue("");
+    expect(screen.queryByText("Unknown username or PIN")).not.toBeInTheDocument();
+  });
+
   it("admin sees Settings too", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sessionJson(adminUser)));
     renderControl();
