@@ -45,7 +45,11 @@ export function ListPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const isMobile = useMediaQuery(MOBILE_QUERY);
-  const panelOpen = isMobile && hasPanelState(location.state);
+  // An entry that already carries the flag on mount (a reload) never opens
+  // the panel; the mount effect below then clears the flag.
+  const [staleKey] = useState(() => (hasPanelState(location.state) ? location.key : null));
+  const panelOpen =
+    isMobile && hasPanelState(location.state) && location.key !== staleKey;
   const resolved = session.data !== undefined;
   const userId = session.data?.user?.id;
   // View mode: the user's pick wins, then their saved mode, then the global key.
@@ -135,10 +139,21 @@ export function ListPage() {
     [set, panelOpen]
   );
 
+  // Clears the filters only: search text and sort are not filters.
   const clearPanelFilters = useCallback(() => {
     dirty.current = true;
-    clear({ replace: true, state: FILTERS_OPEN });
-  }, [clear]);
+    set(
+      {
+        library: undefined,
+        folder: undefined,
+        tags: undefined,
+        printed: undefined,
+        printed_by: undefined,
+        status: undefined,
+      },
+      { replace: true, state: FILTERS_OPEN }
+    );
+  }, [set]);
 
   const clearFilters = useCallback(() => {
     dirty.current = true;

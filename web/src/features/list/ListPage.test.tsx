@@ -512,12 +512,28 @@ describe("ListPage", () => {
 
     it("reload does not reopen the panel", async () => {
       stubViewport(true);
+      const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
       stubListApis({ present: [presentModel], missing: [] });
       renderList({ pathname: "/", search: "?tags=articulated", state: { filtersOpen: true } });
       await screen.findByText("Articulated Dragon");
       await waitFor(() => expect(locState()).toBe("null"));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(loc()).toBe("?tags=articulated");
+      expect(showModal).not.toHaveBeenCalled();
+    });
+
+    it("Clear all keeps search and sort", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?q=dragon&tags=articulated&sort=name");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      await user.click(screen.getByRole("button", { name: "Clear all" }));
+      expect(loc()).toContain("q=dragon");
+      expect(loc()).toContain("sort=name");
+      expect(loc()).not.toContain("tags=");
     });
 
     it("crossing to desktop closes the panel", async () => {

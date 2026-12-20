@@ -541,7 +541,15 @@ select.input {
   font-size: 12px;
 }
 
+/* Chips keep their width; only the last one shrinks to an ellipsis. */
 .filter-summary-chips .chip-static {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-summary-chips .chip-static:last-child {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
