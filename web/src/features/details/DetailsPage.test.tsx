@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
 import { adminUser, sessionJson, standardUser } from "../../test/session";
@@ -266,5 +266,57 @@ describe("DetailsPage", () => {
       expect(screen.getByLabelText(/Add tag/i)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^Rename$/i })).toBeInTheDocument();
     });
+  });
+});
+
+describe("DetailsPage back to catalogue", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function Where() {
+    const location = useLocation();
+    return <output aria-label="where">{location.pathname + location.search}</output>;
+  }
+
+  function renderAt(entries: string[]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url === "/api/session") return sessionJson(adminUser);
+        if (url === "/api/models/3") {
+          return new Response(JSON.stringify(sampleDetail), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+      })
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ApiClientProvider initialBase="">
+          <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+            <Routes>
+              <Route path="/" element={<Where />} />
+              <Route path="/models/:id" element={<DetailsPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+  }
+
+  it("back to catalogue returns to the previous list entry", async () => {
+    renderAt(["/?tags=dragon&page=2", "/models/3"]);
+    await userEvent.setup().click(screen.getByRole("link", { name: "← Back to catalogue" }));
+    expect(await screen.findByLabelText("where")).toHaveTextContent("/?tags=dragon&page=2");
+  });
+
+  it("back to catalogue opens the catalogue on a first entry", async () => {
+    renderAt(["/models/3"]);
+    await userEvent.setup().click(screen.getByRole("link", { name: "← Back to catalogue" }));
+    expect(await screen.findByLabelText("where")).toHaveTextContent(/^\/$/);
   });
 });

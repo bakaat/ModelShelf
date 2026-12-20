@@ -4,6 +4,7 @@ import { ApiClientProvider } from "../api/context";
 import { AppFooter } from "../ui/Brand";
 import { createQueryClient } from "./queryClient";
 import { AppRoutes } from "./routes";
+import { ScrollKeeper } from "./ScrollKeeper";
 
 const queryClient = createQueryClient();
 
@@ -12,6 +13,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider>
         <BrowserRouter>
+          <ScrollKeeper />
           <AppRoutes />
           <AppFooter />
         </BrowserRouter>
