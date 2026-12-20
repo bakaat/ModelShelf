@@ -40,6 +40,17 @@ if (typeof window !== "undefined") {
     configurable: true,
     writable: true,
   });
+  const session = createMemoryStorage();
+  Object.defineProperty(window, "sessionStorage", {
+    value: session,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "sessionStorage", {
+    value: session,
+    configurable: true,
+    writable: true,
+  });
 }
 
 // jsdom has <dialog> but no showModal(); give tests the open/close behaviour.
@@ -78,5 +89,6 @@ installDefaultMatchMedia();
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   installDefaultMatchMedia();
 });
