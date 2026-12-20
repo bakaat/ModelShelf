@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
 import type { ModelSummary } from "../../api/types";
 import { adminUser, sessionJson, standardUser } from "../../test/session";
+import { stubViewport } from "../../test/viewport";
 import { saveView } from "./savedView";
 import { ListPage } from "./ListPage";
 
@@ -39,16 +40,33 @@ const missingModel: ModelSummary = {
 
 function LocationProbe() {
   const loc = useLocation();
-  return <div data-testid="location">{loc.search}</div>;
+  return (
+    <>
+      <div data-testid="location">{loc.search}</div>
+      <div data-testid="location-state">{JSON.stringify(loc.state)}</div>
+    </>
+  );
 }
 
-function renderList(initialEntry = "/") {
+function BackButton() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      Test back
+    </button>
+  );
+}
+
+type Entry = string | { pathname: string; search: string; state?: unknown };
+
+function renderList(initialEntry: Entry = "/") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const utils = render(
     <QueryClientProvider client={qc}>
       <ApiClientProvider initialBase="">
         <MemoryRouter initialEntries={[initialEntry]}>
           <LocationProbe />
+          <BackButton />
           <ListPage />
         </MemoryRouter>
       </ApiClientProvider>
@@ -379,6 +397,158 @@ describe("ListPage", () => {
         expect(modelCalls(fm).some((u) => u.includes("printed_by=me"))).toBe(true)
       );
       expect(loc()).toContain("printed_by=me");
+    });
+  });
+
+  describe("mobile filters", () => {
+    const loc = () => screen.getByTestId("location").textContent ?? "";
+    const locState = () => screen.getByTestId("location-state").textContent ?? "";
+    const summary = () => screen.getByRole("button", { name: /^Filters/ });
+
+    it("desktop keeps the sidebar and has no summary bar", async () => {
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/");
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      expect(screen.getByRole("complementary", { name: "Filters" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Filters/ })).not.toBeInTheDocument();
+    });
+
+    it("mobile shows the summary instead of the sidebar", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated&printed=false");
+      expect(await screen.findByText("Articulated Dragon")).toBeInTheDocument();
+      expect(summary()).toHaveAttribute("aria-expanded", "false");
+      expect(within(summary()).getByText("articulated")).toBeInTheDocument();
+      expect(within(summary()).getByText("Not yet")).toBeInTheDocument();
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("open, change, close is one back step", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated&printed=false");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      const dialog = screen.getByRole("dialog", { name: "Filters" });
+      expect(locState()).toBe(JSON.stringify({ filtersOpen: true }));
+      await user.click(await within(dialog).findByRole("button", { name: /^rare/ }));
+      expect(screen.getByRole("dialog", { name: "Filters" })).toBeInTheDocument();
+      expect(loc()).toContain("rare");
+
+      await user.click(within(dialog).getByRole("button", { name: "Close filters" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(locState()).toBe("null");
+      expect(loc()).toContain("rare");
+
+      await user.click(screen.getByRole("button", { name: "Test back" }));
+      expect(loc()).toBe("?tags=articulated&printed=false");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("back while open closes and restores pre-open filters", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      const dialog = screen.getByRole("dialog", { name: "Filters" });
+      await user.click(await within(dialog).findByRole("button", { name: /^rare/ }));
+      await user.click(screen.getByRole("button", { name: "Test back" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(loc()).toBe("?tags=articulated");
+    });
+
+    it("Show N models closes the panel", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      await user.click(screen.getByRole("button", { name: "Show 1 model" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(locState()).toBe("null");
+    });
+
+    it("Clear all keeps the panel open", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      await user.click(screen.getByRole("button", { name: "Clear all" }));
+      expect(screen.getByRole("dialog", { name: "Filters" })).toBeInTheDocument();
+      expect(loc()).toBe("");
+      expect(locState()).toBe(JSON.stringify({ filtersOpen: true }));
+
+      await user.click(screen.getByRole("button", { name: "Close filters" }));
+      await user.click(screen.getByRole("button", { name: "Test back" }));
+      expect(loc()).toBe("?tags=articulated");
+    });
+
+    it("opening twice pushes one entry", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      await user.click(summary());
+      await user.click(screen.getByRole("button", { name: "Test back" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(loc()).toBe("?tags=articulated");
+      expect(screen.getByText("Articulated Dragon")).toBeInTheDocument();
+    });
+
+    it("reload does not reopen the panel", async () => {
+      stubViewport(true);
+      const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList({ pathname: "/", search: "?tags=articulated", state: { filtersOpen: true } });
+      await screen.findByText("Articulated Dragon");
+      await waitFor(() => expect(locState()).toBe("null"));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(loc()).toBe("?tags=articulated");
+      expect(showModal).not.toHaveBeenCalled();
+    });
+
+    it("Clear all keeps search and sort", async () => {
+      stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?q=dragon&tags=articulated&sort=name");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      await user.click(screen.getByRole("button", { name: "Clear all" }));
+      expect(loc()).toContain("q=dragon");
+      expect(loc()).toContain("sort=name");
+      expect(loc()).not.toContain("tags=");
+    });
+
+    it("crossing to desktop closes the panel", async () => {
+      const vp = stubViewport(true);
+      stubListApis({ present: [presentModel], missing: [] });
+      renderList("/?tags=articulated");
+      const user = userEvent.setup();
+      await screen.findByText("Articulated Dragon");
+
+      await user.click(summary());
+      expect(screen.getByRole("dialog", { name: "Filters" })).toBeInTheDocument();
+      vp.setMobile(false);
+      await waitFor(() => expect(locState()).toBe("null"));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("complementary", { name: "Filters" })).toBeInTheDocument();
     });
   });
 });

@@ -367,9 +367,15 @@ select.input {
   .body-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rail {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  /* clip, not hidden: hidden makes the frame a scroll box and breaks sticky. */
+  .app-frame {
+    overflow: clip;
+  }
+  .list-head {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
   }
 }
 
@@ -479,6 +485,171 @@ select.input {
 .seg button.on {
   background: var(--accent);
   color: var(--bg);
+}
+
+/* Mobile filter summary bar: opens the filter panel. */
+.filter-summary {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filter-summary-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.filter-summary-title {
+  flex: none;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.filter-summary-count {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font: 500 11.5px var(--f-mono);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-summary-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+/* Chips keep their width; only the last one shrinks to an ellipsis. */
+.filter-summary-chips .chip-static {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-summary-chips .chip-static:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Mobile filter slide-over (native modal <dialog>). */
+.filter-panel {
+  margin: 0;
+  inset: 0 auto 0 0;
+  padding: 0;
+  border: 0;
+  width: min(320px, 85vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25);
+}
+
+.filter-panel[open] {
+  display: flex;
+  flex-direction: column;
+  animation: filter-panel-in 180ms ease-out;
+}
+
+.filter-panel::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@keyframes filter-panel-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-panel[open] {
+    animation: none;
+  }
+}
+
+html:has(dialog.filter-panel[open]) {
+  overflow: hidden;
+}
+
+.filter-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 6px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.filter-panel-head h2 {
+  margin: 0;
+  font: 700 17px var(--f-display);
+}
+
+.filter-panel-close {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.filter-panel .rail {
+  border: 0;
+}
+
+.filter-panel-foot {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.filter-panel-foot button {
+  min-height: 44px;
+}
+
+.filter-panel-foot .primary {
+  flex: 1;
 }
 
 .main-pane {

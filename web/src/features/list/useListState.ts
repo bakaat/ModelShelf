@@ -87,13 +87,16 @@ export function searchForView(v: SavedView): string {
   return qs ? `?${qs}` : "";
 }
 
+// History options for a list-state change: replace the entry and/or carry router state.
+export type ListNavOptions = { replace?: boolean; state?: unknown };
+
 export function useListState() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const query = useMemo(() => parseSearchParams(searchParams), [searchParams]);
 
   const set = useCallback(
-    (patch: Partial<ListModelsQuery>, options?: { replace?: boolean }) => {
+    (patch: Partial<ListModelsQuery>, options?: ListNavOptions) => {
       setSearchParams(
         (prev) => {
           const cur = parseSearchParams(prev);
@@ -114,15 +117,21 @@ export function useListState() {
 
           return toSearchParams(next);
         },
-        { replace: options?.replace }
+        { replace: options?.replace, state: options?.state }
       );
     },
     [setSearchParams]
   );
 
-  const clear = useCallback(() => {
-    setSearchParams(new URLSearchParams());
-  }, [setSearchParams]);
+  const clear = useCallback(
+    (options?: ListNavOptions) => {
+      setSearchParams(new URLSearchParams(), {
+        replace: options?.replace,
+        state: options?.state,
+      });
+    },
+    [setSearchParams]
+  );
 
   return { query, set, clear };
 }
