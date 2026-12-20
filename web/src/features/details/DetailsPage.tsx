@@ -9,7 +9,7 @@ import {
   type LazyExoticComponent,
   type ReactNode,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useApiClient } from "../../api/context";
 import { useHealth, useModel, useSession } from "../../api/hooks";
 import type { FileInfo, ModelDetail } from "../../api/types";
@@ -194,6 +194,8 @@ export function DetailsPage({
   loadViewer?: ViewerLoader;
 }) {
   const { id: rawId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const parsedId = rawId && /^\d+$/.test(rawId) ? Number.parseInt(rawId, 10) : NaN;
   const validId = Number.isSafeInteger(parsedId) && parsedId > 0;
   const modelId = validId ? parsedId : NaN;
@@ -208,7 +210,20 @@ export function DetailsPage({
         <header className="topbar" style={{ justifyContent: "space-between" }}>
           <div className="row" style={{ gap: 12 }}>
             <Brand />
-            <Link to="/" style={{ fontSize: 13 }}>
+            <Link
+              to="/"
+              style={{ fontSize: 13 }}
+              onClick={(e) => {
+                // Same as browser Back when there is an in-app entry behind;
+                // "default" is the first entry of a fresh tab (a direct link).
+                const plain =
+                  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+                if (plain && location.key !== "default") {
+                  e.preventDefault();
+                  navigate(-1);
+                }
+              }}
+            >
               ← Back to catalogue
             </Link>
           </div>
