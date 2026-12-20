@@ -4,6 +4,25 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] — 2026-12-20
+
+### Added
+
+- **Arrow keys in the gallery.** On a model's details page, the Left and
+  Right arrow keys show the previous and next image or video, in strip
+  order, wrapping at both ends. The strip scrolls to keep the selected
+  thumbnail in view. The keys do nothing while you type in a field, while a
+  video has focus (its own seeking keys win), while a dialog is open, or with
+  a modifier held, so Alt+Left still goes back.
+
+### Changed
+
+- **Back to the list keeps your place.** Going back from a model's details
+  page, with the browser's Back or the **Back to catalogue** link, returns to
+  where you were scrolled in the list. **Back to catalogue** now goes back in
+  history instead of opening a fresh list; on a details page opened directly
+  it goes to `/`.
+
 ## [0.5.0] — 2026-12-20
 
 ### Changed
