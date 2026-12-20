@@ -407,7 +407,31 @@ select.input {
   gap: 2px;
 }
 
+.tree-row {
+  display: flex;
+  align-items: center;
+}
+
+.tree-chev {
+  flex: none;
+  width: 18px;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tree-chev[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
 .tree-btn {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   display: flex;
   justify-content: space-between;

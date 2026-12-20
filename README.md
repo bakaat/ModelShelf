@@ -18,6 +18,7 @@ Self-hosted, read-only catalogue and browser for 3D-printing model libraries (ST
 - **Model detection:** A folder that directly holds `.stl`, `.obj` or `.zip` files is a model; everything beneath it belongs to it. Generic subfolders (`Dragon/files/*.stl`) are promoted to their parent model: by exact name (`MODEL_SUBDIR_NAMES`) or, since 0.4.1, by name fragment (`MODEL_SUBDIR_CONTAINS`, e.g. `support` merges `model_x/model_x_pre_supported_stl` and `model_x/model_x_no_supports` into `model_x`). Both lists are in **Settings → Scanning**; changes apply at the next scan.
 - **Folder browser:** The Files section opens on the model root and lists its files and subfolders; click a subfolder to open it, **Up** to go back. **Download current folder** zips the files in view, **Download all files** zips every model file. Zips and the list leave out images and videos, which appear in the preview box.
 - **Phone-friendly filters:** On narrow screens the header and a one-line **Filters** summary stay at the top; tap it to open the folder, printed, tag and status filters in a slide-in panel. The back gesture closes it.
+- **Collapsible folder tree:** In the filter sidebar, the chevron next to a folder shows or hides its subfolders; the name filters the list to that folder. The browser remembers which folders are open.
 - **Move & rename recovery:** Missing folders are detected on scan, matched by file fingerprint, and can migrate their tags, printed history, and custom display names onto the renamed folder.
 
 ---

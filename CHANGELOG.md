@@ -4,6 +4,17 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] — 2026-12-20
+
+### Added
+
+- **Collapsible folders in the sidebar.** A folder with subfolders has a
+  chevron next to its name. Click the chevron to show or hide its
+  subfolders; click the name to show the models in that folder, as before.
+  Libraries start open and the folders below them closed. The folders
+  leading to the one you picked open, so a selection deep in the tree stays
+  visible. The browser remembers which folders you opened or closed.
+
 ## [0.5.1] — 2026-12-20
 
 ### Added
