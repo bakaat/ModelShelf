@@ -481,6 +481,67 @@ select.input {
   color: var(--bg);
 }
 
+/* Mobile filter summary bar: opens the filter panel. */
+.filter-summary {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filter-summary-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.filter-summary-title {
+  flex: none;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.filter-summary-count {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font: 500 11.5px var(--f-mono);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-summary-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.filter-summary-chips .chip-static {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .main-pane {
   padding: 14px;
   display: flex;
