@@ -4,6 +4,20 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-20
+
+### Changed
+
+- **Filters on phones.** On narrow screens (760px and below) the filter
+  sidebar no longer sits above the models. A **Filters** bar under the header
+  shows how many filters are on and which ones (folder, printed, tags,
+  missing). The header and that bar stay at the top while you scroll. Tap the
+  bar to open the filters in a panel that slides in from the left, from
+  anywhere on the page. Filters apply as you pick them; **Show N models**, the
+  ✕, a tap outside the panel or the back gesture close it, and **Clear all**
+  resets them. A whole visit to the panel is one step back in history.
+  Reloading the page never reopens it. Wider screens are unchanged.
+
 ## [0.4.3] — 2026-12-19
 
 ### Changed
