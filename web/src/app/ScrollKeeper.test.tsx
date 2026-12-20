@@ -168,6 +168,35 @@ describe("ScrollKeeper", () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
+  describe("first entry of a document", () => {
+    function stubNavigationType(type: string) {
+      vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+        { type } as unknown as PerformanceEntry,
+      ]);
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("does not restore another document's position on a fresh load", () => {
+      // Every fresh document load gets the key "default", typed URLs included.
+      stubNavigationType("navigate");
+      window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify({ default: 1200 }));
+      renderKeeper(["/models/3"]);
+      frame();
+      expect(scrollTo).not.toHaveBeenCalledWith(0, 1200);
+      expect(stored().default).toBe(0);
+    });
+
+    it("restores on reload of the first entry", () => {
+      stubNavigationType("reload");
+      window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify({ default: 1200 }));
+      renderKeeper(["/"]);
+      expect(scrollTo).toHaveBeenCalledWith(0, 1200);
+    });
+  });
+
   it("ignores corrupt storage", () => {
     window.sessionStorage.setItem(SCROLL_STORAGE_KEY, "[1,2");
     renderKeeper();

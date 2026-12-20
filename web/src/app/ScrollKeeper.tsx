@@ -39,6 +39,28 @@ function savePosition(key: string, y: number): void {
   }
 }
 
+function forgetPosition(key: string): void {
+  try {
+    const positions = readPositions();
+    delete positions[key];
+    window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(positions));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+// True when this document was reloaded or reached with Back/Forward.
+function isReturnToDocument(): boolean {
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return nav?.type === "reload" || nav?.type === "back_forward";
+  } catch {
+    return false;
+  }
+}
+
 // Saves the window scroll per history entry and restores it on Back/Forward.
 // The page may still be loading when an entry comes back, so the restore waits
 // until the page is tall enough, and gives up on user input or after a timeout.
@@ -76,6 +98,12 @@ export function ScrollKeeper(): null {
     keyRef.current = location.key;
     const previousPath = pathRef.current;
     pathRef.current = location.pathname;
+
+    // Every fresh document load gets the key "default" (typed URL, bookmark),
+    // so its saved position may belong to another document in this tab.
+    if (previousPath === null && location.key === "default" && !isReturnToDocument()) {
+      forgetPosition(location.key);
+    }
 
     const target = navigationType === "POP" ? readPositions()[location.key] : undefined;
     if (target === undefined) {
