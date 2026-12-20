@@ -93,7 +93,8 @@ export function ScrollKeeper(): null {
       for (const type of USER_INPUT) window.removeEventListener(type, finish);
     };
     const attempt = () => {
-      if (document.documentElement.scrollHeight - window.innerHeight >= target) {
+      // scrollY can be fractional (HiDPI) while scrollHeight is whole.
+      if (document.documentElement.scrollHeight - window.innerHeight >= Math.floor(target)) {
         window.scrollTo(0, target);
         finish();
       } else {

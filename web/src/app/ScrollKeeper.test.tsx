@@ -122,6 +122,17 @@ describe("ScrollKeeper", () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 1200);
   });
 
+  it("restores a fractional position at the bottom of the page", () => {
+    // HiDPI: scrollY can be fractional while scrollHeight is a whole number.
+    height = 2163;
+    Object.defineProperty(window, "innerHeight", { value: 758, configurable: true, writable: true });
+    renderKeeper();
+    scrollWindow(1405.5);
+    click("push model");
+    click("back");
+    expect(scrollTo).toHaveBeenCalledWith(0, 1405.5);
+  });
+
   it("does not save while a restore is pending", () => {
     renderKeeper();
     goBackToShortList();
