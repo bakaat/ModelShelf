@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApiClient } from "../../api/context";
 import { useSetCover } from "../../api/hooks";
 import type { FileInfo } from "../../api/types";
@@ -51,6 +51,16 @@ function CoverGlyph({ isCover }: { isCover: boolean }) {
   );
 }
 
+/** Arrow keys belong to the element when typing, seeking a video or inside a modal. */
+function keyIsTaken(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return true;
+  const t = e.target;
+  if (t instanceof HTMLElement && (t.isContentEditable || t.closest("input, textarea, select, video, audio"))) {
+    return true;
+  }
+  return document.querySelector('[aria-modal="true"], dialog[open]') !== null;
+}
+
 function baseName(rel: string): string {
   return rel.slice(rel.lastIndexOf("/") + 1);
 }
@@ -76,6 +86,21 @@ export function Gallery({
   const [failedThumbs, setFailedThumbs] = useState<Record<number, boolean>>({});
 
   const active = media.find((m) => m.id === selectedId) ?? initial;
+  const stripRef = useRef<HTMLDivElement>(null);
+  const activeIndex = active ? media.indexOf(active) : -1;
+
+  useEffect(() => {
+    if (media.length < 2) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || keyIsTaken(e)) return;
+      e.preventDefault();
+      const next = (activeIndex + (e.key === "ArrowRight" ? 1 : -1) + media.length) % media.length;
+      setSelectedId(media[next].id);
+      stripRef.current?.children[next]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [media, activeIndex]);
 
   if (!active) {
     return (
@@ -152,7 +177,7 @@ export function Gallery({
         </div>
       )}
       {media.length > 1 && (
-        <div className="strip" role="group" aria-label="Model media">
+        <div ref={stripRef} className="strip" role="group" aria-label="Model media">
           {media.map((m) => {
             const on = m.id === active.id;
             const video = m.kind === "video";
