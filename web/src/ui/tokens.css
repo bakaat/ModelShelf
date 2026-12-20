@@ -367,9 +367,15 @@ select.input {
   .body-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rail {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+  /* clip, not hidden: hidden makes the frame a scroll box and breaks sticky. */
+  .app-frame {
+    overflow: clip;
+  }
+  .list-head {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--surface);
   }
 }
 
@@ -490,7 +496,7 @@ select.input {
   gap: 8px;
   padding: 8px 14px;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: var(--surface);
   color: var(--fg);
