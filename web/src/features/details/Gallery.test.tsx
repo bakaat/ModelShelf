@@ -66,6 +66,49 @@ describe("Gallery", () => {
     expect(screen.queryByRole("group", { name: "Model media" })).toBeNull();
   });
 
+  describe("arrow keys", () => {
+    const stageSrc = (c: HTMLElement) => c.querySelector(".stage img, .stage video")?.getAttribute("src") ?? "";
+
+    it("move through the media in strip order and wrap", () => {
+      const { container } = renderGallery(media, 21);
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(stageSrc(container)).toContain("/api/files/20");
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(stageSrc(container)).toContain("/api/files/10");
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(stageSrc(container)).toContain("/api/files/20");
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(stageSrc(container)).toContain("/api/files/10");
+      expect(screen.getByRole("button", { name: "Video clip.mp4" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("are ignored with a modifier, in a text field, on a video and under a modal", async () => {
+      const { container } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ApiClientProvider initialBase="https://api.lan">
+            <input aria-label="Notes" />
+            <Gallery modelId={1} media={media} coverFileId={21} canSetCover />
+          </ApiClientProvider>
+        </QueryClientProvider>,
+      );
+      fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Notes" }), { key: "ArrowRight" });
+      expect(stageSrc(container)).toContain("/api/files/21");
+
+      await userEvent.click(screen.getByRole("button", { name: "Video clip.mp4" }));
+      fireEvent.keyDown(container.querySelector("video")!, { key: "ArrowRight" });
+      expect(stageSrc(container)).toContain("/api/files/10");
+
+      const modal = document.createElement("div");
+      modal.setAttribute("aria-modal", "true");
+      document.body.appendChild(modal);
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      modal.remove();
+      expect(stageSrc(container)).toContain("/api/files/10");
+    });
+  });
+
   describe("cover button", () => {
     afterEach(() => vi.unstubAllGlobals());
 
