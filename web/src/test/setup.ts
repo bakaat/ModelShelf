@@ -42,6 +42,41 @@ if (typeof window !== "undefined") {
   });
 }
 
+// jsdom has <dialog> but no showModal(); give tests the open/close behaviour.
+if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute("open")) return;
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+}
+
+// jsdom has no matchMedia: default to a desktop viewport (nothing matches).
+export function installDefaultMatchMedia(): void {
+  if (typeof window === "undefined") return;
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string): MediaQueryList =>
+      ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  });
+}
+
+installDefaultMatchMedia();
+
 afterEach(() => {
   cleanup();
+  installDefaultMatchMedia();
 });
