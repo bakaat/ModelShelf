@@ -13,6 +13,7 @@ import type { MissingItem, ModelSummary } from "../../api/types";
 import { formatIsoDate } from "../../ui/format";
 import { PrintedPill } from "../list/PrintedPill";
 import { BulkBar } from "./BulkBar";
+import { type BulkAction, useBulkMissing } from "./useBulkMissing";
 import { formatFullModelPath, MigrateDialog } from "./MigrateDialog";
 
 export function MissingPage() {
@@ -21,6 +22,7 @@ export function MissingPage() {
   const migrate = useMigrateMissing();
   const dismiss = useDismissMissing();
   const remove = useDeleteMissing();
+  const bulk = useBulkMissing();
 
   const [pickingFor, setPickingFor] = useState<ModelSummary | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -28,10 +30,12 @@ export function MissingPage() {
   const [keptIds, setKeptIds] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [confirmingBulkRemove, setConfirmingBulkRemove] = useState(false);
   const selectAllRef = useRef<HTMLInputElement>(null);
 
   const items = missingQuery.data ?? [];
-  const busy = migrate.isPending || dismiss.isPending || remove.isPending;
+  const busy =
+    migrate.isPending || dismiss.isPending || remove.isPending || bulk.progress !== null;
   // Counts derive from the current list, so ids that left it never count.
   const ticked = items.filter((it) => selected.has(it.model.id));
   const tickedWithSuggestion = ticked.filter((it) => it.suggestion);
@@ -53,6 +57,21 @@ export function MissingPage() {
       }
       return next;
     });
+  };
+
+  const runBulkAction = async (action: BulkAction, list: MissingItem[]) => {
+    setError(null);
+    const result = await bulk.run(action, list);
+    setConfirmingBulkRemove(false);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of result.succeeded) next.delete(id);
+      return next;
+    });
+    if (result.failed.length > 0) {
+      const total = result.failed.length + result.succeeded.length;
+      setError(`${result.failed.length} of ${total} failed: ${result.firstError}`);
+    }
   };
 
   const toggleAll = () => {
@@ -236,7 +255,10 @@ export function MissingPage() {
                 type="button"
                 className="danger"
                 disabled={busy}
-                onClick={() => setConfirmRemoveId(item.model.id)}
+                onClick={() => {
+                  setConfirmingBulkRemove(false);
+                  setConfirmRemoveId(item.model.id);
+                }}
               >
                 Remove record
               </button>
@@ -309,15 +331,21 @@ export function MissingPage() {
             <BulkBar
               selectedCount={ticked.length}
               suggestionCount={tickedWithSuggestion.length}
-              progress={null}
-              confirmingRemove={false}
+              progress={bulk.progress}
+              confirmingRemove={confirmingBulkRemove}
               disabled={busy}
-              onAccept={() => {}}
-              onDismiss={() => {}}
-              onRemove={() => {}}
-              onConfirmRemove={() => {}}
-              onCancelRemove={() => {}}
-              onClear={() => setSelected(new Set())}
+              onAccept={() => void runBulkAction("accept", tickedWithSuggestion)}
+              onDismiss={() => void runBulkAction("dismiss", tickedWithSuggestion)}
+              onRemove={() => {
+                setConfirmRemoveId(null);
+                setConfirmingBulkRemove(true);
+              }}
+              onConfirmRemove={() => void runBulkAction("remove", ticked)}
+              onCancelRemove={() => setConfirmingBulkRemove(false)}
+              onClear={() => {
+                setConfirmingBulkRemove(false);
+                setSelected(new Set());
+              }}
             />
           )}
 

@@ -467,4 +467,152 @@ describe("MissingPage bulk", () => {
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.queryByText(/Select all/)).not.toBeInTheDocument();
   });
+
+  it("accepts renames only for ticked items with a suggestion", async () => {
+    const { calls } = stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select all (3)" }));
+    await user.click(screen.getByRole("button", { name: "Accept 2 renames" }));
+    await waitFor(() => expect(screen.queryByText("Knight")).not.toBeInTheDocument());
+    expect(calls).toEqual([
+      { url: "/api/missing/10/migrate", method: "POST", body: { target_model_id: 20 } },
+      { url: "/api/missing/11/migrate", method: "POST", body: { target_model_id: 21 } },
+    ]);
+    expect(screen.queryByText("Dragon v2")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent("1 selected");
+  });
+
+  it("dismisses suggestions for ticked items", async () => {
+    const server = stubServer(threeItems(), {
+      handler: (url) => {
+        const m = url.match(/^\/api\/missing\/(\d+)\/dismiss$/);
+        if (!m) return undefined;
+        server.state.items = server.state.items.map((it) =>
+          it.model.id === Number(m[1]) ? { ...it, suggestion: null } : it
+        );
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Dragon v2" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Knight" }));
+    await user.click(screen.getByRole("button", { name: "Dismiss 2 suggestions" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Bulk actions" })).not.toBeInTheDocument()
+    );
+    expect(server.calls).toEqual([
+      { url: "/api/missing/10/dismiss", method: "POST", body: { candidate_model_id: 20 } },
+      { url: "/api/missing/11/dismiss", method: "POST", body: { candidate_model_id: 21 } },
+    ]);
+    await waitFor(() => expect(screen.queryByText(/5 of 5 files match/)).not.toBeInTheDocument());
+    expect(screen.getByText("Dragon v2")).toBeInTheDocument();
+    expect(screen.getByText("Knight")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Dragon v2" })).not.toBeChecked();
+  });
+
+  it("removes ticked records after confirm", async () => {
+    const { calls } = stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Dragon v2" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Orc bust" }));
+    await user.click(screen.getByRole("button", { name: "Remove 2 records" }));
+    expect(
+      screen.getByText("Remove 2 records? Their tags and print history are deleted.")
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(calls).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Remove 2 records" }));
+    await user.click(screen.getByRole("button", { name: "Yes, remove" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Bulk actions" })).not.toBeInTheDocument()
+    );
+    expect(calls).toEqual([
+      { url: "/api/missing/10", method: "DELETE", body: undefined },
+      { url: "/api/missing/12", method: "DELETE", body: undefined },
+    ]);
+    await waitFor(() => expect(screen.queryByText("Orc bust")).not.toBeInTheDocument());
+    expect(screen.getByText("Knight")).toBeInTheDocument();
+  });
+
+  it("keeps failed items ticked and reports the count", async () => {
+    stubServer(threeItems(), {
+      handler: (url) =>
+        url === "/api/missing/11/migrate"
+          ? new Response(
+              JSON.stringify({ error: { code: "conflict", message: "Model is not missing" } }),
+              { status: 409, headers: { "Content-Type": "application/json" } }
+            )
+          : undefined,
+    });
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Dragon v2" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Knight" }));
+    await user.click(screen.getByRole("button", { name: "Accept 2 renames" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("1 of 2 failed: Model is not missing");
+    await waitFor(() => expect(screen.queryByText("Dragon v2")).not.toBeInTheDocument());
+    expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent("1 selected");
+    expect(screen.getByRole("checkbox", { name: "Select Knight" })).toBeChecked();
+  });
+
+  it("counts follow the refreshed list after a run", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select all (3)" }));
+    await user.click(screen.getByRole("button", { name: "Accept 2 renames" }));
+    const all = await screen.findByRole("checkbox", { name: "Select all (1)" });
+    expect(all).toBeChecked();
+    expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent("1 selected");
+  });
+
+  it("disables controls while running", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stubServer(threeItems(), {
+      handler: (url) =>
+        url === "/api/missing/10/migrate"
+          ? gate.then(() => new Response(null, { status: 204 }))
+          : undefined,
+    });
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Dragon v2" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Knight" }));
+    await user.click(screen.getByRole("button", { name: "Accept 2 renames" }));
+    expect(await screen.findByText("Working… 0 of 2")).toBeInTheDocument();
+    for (const b of screen.getAllByRole("button", { name: /Yes, it was renamed/ })) {
+      expect(b).toBeDisabled();
+    }
+    for (const c of screen.getAllByRole("checkbox")) {
+      expect(c).toBeDisabled();
+    }
+    release();
+    await waitFor(() => expect(screen.queryByText(/Working…/)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "Select all (2)" })).toBeEnabled()
+    );
+  });
+
+  it("bulk and per-card remove confirms are exclusive", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Orc bust" }));
+    await user.click(screen.getByRole("button", { name: "Remove record" }));
+    expect(screen.getByRole("button", { name: "Confirm remove" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove 1 record" }));
+    expect(screen.queryByRole("button", { name: "Confirm remove" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Remove 1 record? Its tags and print history are deleted.")
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove record" }));
+    expect(screen.queryByText(/Its tags and print history/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm remove" })).toBeInTheDocument();
+  });
 });
