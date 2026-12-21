@@ -1,6 +1,6 @@
 import { Brand } from "../../ui/Brand";
 import { AccountControl } from "../auth/AccountControl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   useDeleteMissing,
@@ -12,6 +12,8 @@ import {
 import type { MissingItem, ModelSummary } from "../../api/types";
 import { formatIsoDate } from "../../ui/format";
 import { PrintedPill } from "../list/PrintedPill";
+import { BulkBar } from "./BulkBar";
+import { type BulkAction, useBulkMissing } from "./useBulkMissing";
 import { formatFullModelPath, MigrateDialog } from "./MigrateDialog";
 
 export function MissingPage() {
@@ -20,15 +22,76 @@ export function MissingPage() {
   const migrate = useMigrateMissing();
   const dismiss = useDismissMissing();
   const remove = useDeleteMissing();
+  const bulk = useBulkMissing();
 
   const [pickingFor, setPickingFor] = useState<ModelSummary | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [keptIds, setKeptIds] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [confirmingBulkRemove, setConfirmingBulkRemove] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const items = missingQuery.data ?? [];
-  const busy = migrate.isPending || dismiss.isPending || remove.isPending;
+  const busy =
+    migrate.isPending || dismiss.isPending || remove.isPending || bulk.progress !== null;
+  // Counts derive from the current list, so ids that left it never count.
+  const ticked = items.filter((it) => selected.has(it.model.id));
+  const tickedWithSuggestion = ticked.filter((it) => it.suggestion);
+  const allTicked = items.length > 0 && ticked.length === items.length;
+
+  // Drop ticked ids that left the list, so a model that goes missing again
+  // comes back unticked (adjusting state during render, not in an effect).
+  const [seenData, setSeenData] = useState(missingQuery.data);
+  if (missingQuery.data !== seenData) {
+    setSeenData(missingQuery.data);
+    const present = new Set(items.map((it) => it.model.id));
+    const kept = [...selected].filter((id) => present.has(id));
+    if (kept.length !== selected.size) setSelected(new Set(kept));
+  }
+
+  // A bulk remove confirm only lives while the bar is shown.
+  if (confirmingBulkRemove && ticked.length === 0) {
+    setConfirmingBulkRemove(false);
+  }
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = ticked.length > 0 && !allTicked;
+    }
+  });
+
+  const toggle = (id: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const runBulkAction = async (action: BulkAction, list: MissingItem[]) => {
+    setError(null);
+    const result = await bulk.run(action, list);
+    setConfirmingBulkRemove(false);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of result.succeeded) next.delete(id);
+      return next;
+    });
+    if (result.failed.length > 0) {
+      const total = result.failed.length + result.succeeded.length;
+      setError(`${result.failed.length} of ${total} failed: ${result.firstError}`);
+    }
+  };
+
+  const toggleAll = () => {
+    setSelected(allTicked ? new Set() : new Set(items.map((it) => it.model.id)));
+  };
 
   const handleMigrate = async (missingId: number, targetId: number, inDialog = false) => {
     if (inDialog) {
@@ -207,7 +270,10 @@ export function MissingPage() {
                 type="button"
                 className="danger"
                 disabled={busy}
-                onClick={() => setConfirmRemoveId(item.model.id)}
+                onClick={() => {
+                  setConfirmingBulkRemove(false);
+                  setConfirmRemoveId(item.model.id);
+                }}
               >
                 Remove record
               </button>
@@ -263,11 +329,59 @@ export function MissingPage() {
             </div>
           )}
 
+          {items.length > 0 && isAdmin && (
+            <label className="row select-all">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                checked={allTicked}
+                disabled={busy}
+                onChange={toggleAll}
+              />
+              Select all ({items.length})
+            </label>
+          )}
+
+          {isAdmin && ticked.length > 0 && (
+            <BulkBar
+              selectedCount={ticked.length}
+              suggestionCount={tickedWithSuggestion.length}
+              progress={bulk.progress}
+              confirmingRemove={confirmingBulkRemove}
+              disabled={busy}
+              onAccept={() => void runBulkAction("accept", tickedWithSuggestion)}
+              onDismiss={() => void runBulkAction("dismiss", tickedWithSuggestion)}
+              onRemove={() => {
+                setConfirmRemoveId(null);
+                setConfirmingBulkRemove(true);
+              }}
+              onConfirmRemove={() => void runBulkAction("remove", ticked)}
+              onCancelRemove={() => setConfirmingBulkRemove(false)}
+              onClear={() => {
+                setConfirmingBulkRemove(false);
+                setSelected(new Set());
+              }}
+            />
+          )}
+
           {items.length > 0 && (
             <div className="stack">
-              {items.map((item) =>
-                item.suggestion ? renderSuggestionCard(item) : renderOrphanCard(item)
-              )}
+              {items.map((item) => {
+                const card = item.suggestion ? renderSuggestionCard(item) : renderOrphanCard(item);
+                if (!isAdmin) return card;
+                return (
+                  <div key={item.model.id} className="select-row">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.model.name}`}
+                      checked={selected.has(item.model.id)}
+                      disabled={busy}
+                      onChange={() => toggle(item.model.id)}
+                    />
+                    {card}
+                  </div>
+                );
+              })}
             </div>
           )}
         </main>

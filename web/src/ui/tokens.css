@@ -1163,6 +1163,44 @@ button.stage-cover:hover {
   align-items: center;
 }
 
+.select-all {
+  font-size: 13px;
+}
+
+.select-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.select-row > input[type="checkbox"] {
+  margin-top: 14px;
+}
+
+.select-row > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.bulk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+/* hidden makes the frame a scroll box and breaks the bar's sticky. */
+.app-frame:has(.bulk-bar) {
+  overflow: clip;
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;

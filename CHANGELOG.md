@@ -4,6 +4,19 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-21
+
+### Added
+
+- **Bulk actions on Missing models.** Admins can tick several missing models
+  (or **Select all**) and apply one action to all of them: **Accept renames**
+  moves each ticked model with a suggestion onto its suggested model,
+  **Dismiss suggestions** marks those suggestions as not the same model, and
+  **Remove records** deletes every ticked record after one confirm. An action
+  skips ticked models it does not fit; they stay ticked. Models are handled
+  one at a time; any that fail stay ticked and the page shows how many failed.
+  The buttons on each card work as before.
+
 ## [0.5.2] — 2026-12-20
 
 ### Added
