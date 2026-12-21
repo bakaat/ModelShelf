@@ -332,3 +332,139 @@ describe("MissingPage", () => {
     }
   });
 });
+
+type Call = { url: string; method: string; body?: unknown };
+type Handler = (url: string, method: string) => Response | Promise<Response> | undefined;
+
+function suggestionItem(id: number, name: string, targetId: number): MissingItem {
+  return {
+    model: makeModel({ id, name, dir_name: name }),
+    missing_since: "2026-12-13T12:00:00Z",
+    suggestion: {
+      model: makeModel({ id: targetId, name: `${name} new`, dir_name: `${name} new`, status: "present" }),
+      score: 1,
+      matched: 5,
+      total: 5,
+    },
+  };
+}
+
+function orphanItem(id: number, name: string): MissingItem {
+  return {
+    model: makeModel({ id, name, dir_name: name, tags: [], printed_by: [] }),
+    missing_since: "2026-12-13T12:00:00Z",
+    suggestion: null,
+  };
+}
+
+// Stubs fetch with a mutable missing list. handler answers mutations; by
+// default a mutation removes its item from the list and returns 204.
+function stubServer(initial: MissingItem[], opts: { who?: typeof adminUser; handler?: Handler } = {}) {
+  const state = { items: initial };
+  const calls: Call[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (url === "/api/session") return sessionJson(opts.who ?? adminUser);
+      if (url === "/api/missing" && method === "GET") {
+        return new Response(JSON.stringify({ items: state.items }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      calls.push({ url, method, body });
+      const custom = opts.handler?.(url, method);
+      if (custom) return custom;
+      const m = url.match(/^\/api\/missing\/(\d+)/);
+      if (m && method !== "GET") {
+        state.items = state.items.filter((it) => it.model.id !== Number(m[1]));
+        return new Response(null, { status: 204 });
+      }
+      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    })
+  );
+  return { state, calls };
+}
+
+const threeItems = () => [
+  suggestionItem(10, "Dragon v2", 20),
+  suggestionItem(11, "Knight", 21),
+  orphanItem(12, "Orc bust"),
+];
+
+describe("MissingPage bulk", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("select all ticks every item and shows the bar", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select all (3)" }));
+    const bar = screen.getByRole("region", { name: "Bulk actions" });
+    expect(bar).toHaveTextContent("3 selected");
+    expect(screen.getByRole("button", { name: "Accept 2 renames" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Dismiss 2 suggestions" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove 3 records" })).toBeEnabled();
+  });
+
+  it("select all is indeterminate when some are ticked", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Dragon v2" }));
+    const all = screen.getByRole("checkbox", { name: "Select all (3)" }) as HTMLInputElement;
+    expect(all.indeterminate).toBe(true);
+    expect(all).not.toBeChecked();
+    await user.click(all);
+    expect(all).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Orc bust" })).toBeChecked();
+    await user.click(all);
+    expect(screen.queryByRole("region", { name: "Bulk actions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Dragon v2" })).not.toBeChecked();
+  });
+
+  it("singular copy for one item", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Knight" }));
+    expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent("1 selected");
+    expect(screen.getByRole("button", { name: "Accept 1 rename" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss 1 suggestion" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove 1 record" })).toBeInTheDocument();
+  });
+
+  it("disables suggestion actions when no ticked item has a suggestion", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Orc bust" }));
+    expect(screen.getByRole("button", { name: "Accept 0 renames" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dismiss 0 suggestions" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove 1 record" })).toBeEnabled();
+  });
+
+  it("Clear unticks everything", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Dragon v2" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Orc bust" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByRole("region", { name: "Bulk actions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Dragon v2" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Orc bust" })).not.toBeChecked();
+  });
+
+  it("standard user sees no selection controls", async () => {
+    stubServer(threeItems(), { who: standardUser });
+    renderMissing();
+    expect(await screen.findByText("Dragon v2")).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByText(/Select all/)).not.toBeInTheDocument();
+  });
+});

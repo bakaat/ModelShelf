@@ -1,6 +1,6 @@
 import { Brand } from "../../ui/Brand";
 import { AccountControl } from "../auth/AccountControl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   useDeleteMissing,
@@ -12,6 +12,7 @@ import {
 import type { MissingItem, ModelSummary } from "../../api/types";
 import { formatIsoDate } from "../../ui/format";
 import { PrintedPill } from "../list/PrintedPill";
+import { BulkBar } from "./BulkBar";
 import { formatFullModelPath, MigrateDialog } from "./MigrateDialog";
 
 export function MissingPage() {
@@ -26,9 +27,37 @@ export function MissingPage() {
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [keptIds, setKeptIds] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const items = missingQuery.data ?? [];
   const busy = migrate.isPending || dismiss.isPending || remove.isPending;
+  // Counts derive from the current list, so ids that left it never count.
+  const ticked = items.filter((it) => selected.has(it.model.id));
+  const tickedWithSuggestion = ticked.filter((it) => it.suggestion);
+  const allTicked = items.length > 0 && ticked.length === items.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = ticked.length > 0 && !allTicked;
+    }
+  });
+
+  const toggle = (id: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    setSelected(allTicked ? new Set() : new Set(items.map((it) => it.model.id)));
+  };
 
   const handleMigrate = async (missingId: number, targetId: number, inDialog = false) => {
     if (inDialog) {
@@ -263,11 +292,53 @@ export function MissingPage() {
             </div>
           )}
 
+          {items.length > 0 && isAdmin && (
+            <label className="row select-all">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                checked={allTicked}
+                disabled={busy}
+                onChange={toggleAll}
+              />
+              Select all ({items.length})
+            </label>
+          )}
+
+          {isAdmin && ticked.length > 0 && (
+            <BulkBar
+              selectedCount={ticked.length}
+              suggestionCount={tickedWithSuggestion.length}
+              progress={null}
+              confirmingRemove={false}
+              disabled={busy}
+              onAccept={() => {}}
+              onDismiss={() => {}}
+              onRemove={() => {}}
+              onConfirmRemove={() => {}}
+              onCancelRemove={() => {}}
+              onClear={() => setSelected(new Set())}
+            />
+          )}
+
           {items.length > 0 && (
             <div className="stack">
-              {items.map((item) =>
-                item.suggestion ? renderSuggestionCard(item) : renderOrphanCard(item)
-              )}
+              {items.map((item) => {
+                const card = item.suggestion ? renderSuggestionCard(item) : renderOrphanCard(item);
+                if (!isAdmin) return card;
+                return (
+                  <div key={item.model.id} className="select-row">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.model.name}`}
+                      checked={selected.has(item.model.id)}
+                      disabled={busy}
+                      onChange={() => toggle(item.model.id)}
+                    />
+                    {card}
+                  </div>
+                );
+              })}
             </div>
           )}
         </main>
