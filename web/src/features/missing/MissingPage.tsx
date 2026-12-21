@@ -41,6 +41,21 @@ export function MissingPage() {
   const tickedWithSuggestion = ticked.filter((it) => it.suggestion);
   const allTicked = items.length > 0 && ticked.length === items.length;
 
+  // Drop ticked ids that left the list, so a model that goes missing again
+  // comes back unticked (adjusting state during render, not in an effect).
+  const [seenData, setSeenData] = useState(missingQuery.data);
+  if (missingQuery.data !== seenData) {
+    setSeenData(missingQuery.data);
+    const present = new Set(items.map((it) => it.model.id));
+    const kept = [...selected].filter((id) => present.has(id));
+    if (kept.length !== selected.size) setSelected(new Set(kept));
+  }
+
+  // A bulk remove confirm only lives while the bar is shown.
+  if (confirmingBulkRemove && ticked.length === 0) {
+    setConfirmingBulkRemove(false);
+  }
+
   useEffect(() => {
     if (selectAllRef.current) {
       selectAllRef.current.indeterminate = ticked.length > 0 && !allTicked;

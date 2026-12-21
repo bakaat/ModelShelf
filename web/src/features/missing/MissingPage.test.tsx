@@ -615,4 +615,34 @@ describe("MissingPage bulk", () => {
     expect(screen.queryByText(/Its tags and print history/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm remove" })).toBeInTheDocument();
   });
+
+  it("does not reopen a bulk remove confirm after the selection empties", async () => {
+    stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Orc bust" }));
+    await user.click(screen.getByRole("button", { name: "Remove 1 record" }));
+    expect(screen.getByRole("button", { name: "Yes, remove" })).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select Orc bust" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Orc bust" }));
+    expect(screen.queryByRole("button", { name: "Yes, remove" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove 1 record" })).toBeInTheDocument();
+  });
+
+  it("drops ticked ids that leave the list", async () => {
+    const orc = orphanItem(12, "Orc bust");
+    const server = stubServer(threeItems());
+    renderMissing();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Select Orc bust" }));
+    // Handled elsewhere: 12 leaves the list on the next refetch.
+    server.state.items = server.state.items.filter((it) => it.model.id !== 12);
+    await user.click(screen.getAllByRole("button", { name: /Yes, it was renamed/ })[0]);
+    await waitFor(() => expect(screen.queryByText("Orc bust")).not.toBeInTheDocument());
+    // It goes missing again: it must come back unticked.
+    server.state.items = [...server.state.items, orc];
+    await user.click(screen.getByRole("button", { name: /Yes, it was renamed/ }));
+    expect(await screen.findByRole("checkbox", { name: "Select Orc bust" })).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "Bulk actions" })).not.toBeInTheDocument();
+  });
 });
