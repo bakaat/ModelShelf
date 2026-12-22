@@ -63,6 +63,8 @@ export interface Library {
   last_status: "ok" | "unreachable" | "never";
   last_scan_at: string | null;
   model_count: number;
+  /** Bytes in present models. Absent when the api is older than 0.7.0. */
+  total_size?: number;
   created_at: string;
   removed_at: string | null;
 }

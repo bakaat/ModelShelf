@@ -205,3 +205,23 @@ func TestLibraryLastScanAndCount(t *testing.T) {
 		t.Errorf("got %+v", l[0])
 	}
 }
+
+func TestLibraryTotalSize(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	full := addLib(t, s, "/libraries/a")
+	addLib(t, s, "/libraries/b") // empty
+	x, y := addModel(t, s, full, "x"), addModel(t, s, full, "y")
+	gone := addModel(t, s, full, "gone")
+	// Above int32, so a narrowed type shows.
+	exec(t, s, `update models set total_size = 3000000000 where id = any($1)`, []int64{x, y})
+	exec(t, s, `update models set total_size = 7, status = 'missing' where id = $1`, gone)
+
+	l, err := s.ListLibraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l[0].TotalSize != 6000000000 || l[1].TotalSize != 0 {
+		t.Errorf("sizes = %d, %d", l[0].TotalSize, l[1].TotalSize)
+	}
+}

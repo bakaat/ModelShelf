@@ -4,6 +4,31 @@ All notable changes to Model Shelf are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — 2026-12-22
+
+### Added
+
+- **Buttons and a large view in the gallery.** On a model's details page,
+  previous and next buttons sit on the picture, next to the arrow keys that
+  already worked. Click a picture, or the expand button in its corner, to see
+  it over the whole window; videos open with the expand button. The same
+  buttons and keys work there. The ✕, Escape or the browser's Back close it,
+  and the gallery stays on the last item you viewed.
+- **Library sizes in Settings.** Each library shows the size of its models
+  next to their number, and a line above the list adds up the whole
+  collection. Sizes come from the last scan. Missing models and removed
+  libraries are left out.
+
+### Changed
+
+- **3D preview opens over the whole window** instead of replacing the
+  gallery.
+
+### Fixed
+
+- **3D preview for files in subfolders.** Preview was offered only for files
+  directly in the model's folder. It now works in every folder.
+
 ## [0.6.0] — 2026-12-21
 
 ### Added

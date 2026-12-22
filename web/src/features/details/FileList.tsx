@@ -9,7 +9,6 @@ export interface FileListProps {
   modelId: number;
   files: FileInfo[];
   previewMaxMb: number;
-  activeFileId: number | null;
   onPreview: (file: FileInfo) => void;
 }
 
@@ -19,21 +18,17 @@ const ALL_FILES_HINT =
 function FileRow({
   file: f,
   label,
-  inRoot,
   previewMaxMb,
-  activeFileId,
   onPreview,
-}: { file: FileInfo; label: string; inRoot: boolean } & Pick<
+}: { file: FileInfo; label: string } & Pick<
   FileListProps,
-  "previewMaxMb" | "activeFileId" | "onPreview"
+  "previewMaxMb" | "onPreview"
 >) {
   const client = useApiClient();
   const meshKind = meshKindFor(f.rel_path);
-  // Preview is offered for files directly in the model root only.
-  const canPreview = inRoot && f.previewable && meshKind !== null;
-  const isTooLarge = inRoot && f.kind === "model" && !f.previewable;
-  const isArchive = inRoot && f.kind === "archive";
-  const isActive = activeFileId === f.id;
+  const canPreview = f.previewable && meshKind !== null;
+  const isTooLarge = f.kind === "model" && !f.previewable;
+  const isArchive = f.kind === "archive";
 
   return (
     <div className="file-row">
@@ -43,12 +38,8 @@ function FileRow({
       <span className="sz">{formatBytes(f.size)}</span>
       <div className="acts">
         {canPreview && (
-          <button
-            type="button"
-            className={isActive ? "primary" : ""}
-            onClick={() => onPreview(f)}
-          >
-            {isActive ? "Previewing" : "Preview"}
+          <button type="button" onClick={() => onPreview(f)}>
+            Preview
           </button>
         )}
         {isTooLarge && (
@@ -109,7 +100,6 @@ export function FileList({
   modelId,
   files,
   previewMaxMb,
-  activeFileId,
   onPreview,
 }: FileListProps) {
   const client = useApiClient();
@@ -187,9 +177,7 @@ export function FileList({
               key={f.id}
               file={f}
               label={f.rel_path.slice(f.rel_path.lastIndexOf("/") + 1)}
-              inRoot={inRoot}
               previewMaxMb={previewMaxMb}
-              activeFileId={activeFileId}
               onPreview={onPreview}
             />
           ))}

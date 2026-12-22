@@ -19,6 +19,7 @@ type Library struct {
 	LastStatus string // ok|unreachable|never
 	LastScanAt *time.Time
 	ModelCount int
+	TotalSize  int64 // bytes, present models only
 	CreatedAt  time.Time
 	RemovedAt  *time.Time
 }
@@ -30,6 +31,7 @@ const libraryCols = `
 select r.id, r.path, coalesce(r.label, ''), r.state, r.last_status,
        coalesce(s.finished_at, s.started_at),
        (select count(*) from models m where m.root_id = r.id and m.status = 'present'),
+       (select coalesce(sum(m.total_size), 0)::bigint from models m where m.root_id = r.id and m.status = 'present'),
        r.created_at, r.removed_at
 from library_roots r
 left join scans s on s.id = r.last_scan_id`
@@ -50,7 +52,7 @@ func queryLibraries(ctx context.Context, q queryer, where string, args ...any) (
 	for rows.Next() {
 		var l Library
 		if err := rows.Scan(&l.ID, &l.Path, &l.Label, &l.State, &l.LastStatus,
-			&l.LastScanAt, &l.ModelCount, &l.CreatedAt, &l.RemovedAt); err != nil {
+			&l.LastScanAt, &l.ModelCount, &l.TotalSize, &l.CreatedAt, &l.RemovedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

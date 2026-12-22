@@ -1,63 +1,20 @@
 import { Brand } from "../../ui/Brand";
 import { AccountControl } from "../auth/AccountControl";
-import {
-  Component,
-  Suspense,
-  lazy,
-  useState,
-  type ComponentType,
-  type LazyExoticComponent,
-  type ReactNode,
-} from "react";
+import { useEffect } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { useApiClient } from "../../api/context";
 import { useHealth, useModel, useSession } from "../../api/hooks";
-import type { FileInfo, ModelDetail } from "../../api/types";
+import type { ModelDetail } from "../../api/types";
+import { Overlay } from "../../ui/Overlay";
 import { formatBytes, formatIsoDate } from "../../ui/format";
-import type { ModelViewerProps } from "../viewer/ModelViewer";
-import { meshKindFor, type MeshKind } from "../viewer/meshKind";
+import { meshKindFor } from "../viewer/meshKind";
 import { FileList } from "./FileList";
 import { Gallery } from "./Gallery";
 import { orderMedia } from "./media";
+import { MeshPreview, defaultViewerLoader, type ViewerLoader } from "./MeshPreview";
 import { PrintedSection } from "./PrintedSection";
 import { RenameField } from "./RenameField";
 import { TagEditor } from "./TagEditor";
-
-type ViewerLoader = () => Promise<{ default: ComponentType<ModelViewerProps> }>;
-
-const defaultViewerLoader: ViewerLoader = () => import("../viewer/ModelViewer");
-
-// One lazy component per loader, created outside render so React keeps it
-// mounted across renders.
-const lazyViewers = new WeakMap<ViewerLoader, LazyExoticComponent<ComponentType<ModelViewerProps>>>();
-function lazyViewer(loader: ViewerLoader) {
-  let viewer = lazyViewers.get(loader);
-  if (!viewer) {
-    viewer = lazy(loader);
-    lazyViewers.set(loader, viewer);
-  }
-  return viewer;
-}
-
-class ViewerErrorBoundary extends Component<
-  { children: ReactNode; onError: (msg: string) => void },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error) {
-    this.props.onError(error.message || "Failed to load 3D viewer");
-  }
-
-  render() {
-    if (this.state.hasError) return null;
-    return this.props.children;
-  }
-}
+import { useOverlay } from "./useOverlay";
 
 function DetailsBody({
   model,
@@ -68,72 +25,44 @@ function DetailsBody({
   previewMaxMb: number;
   loadViewer: ViewerLoader;
 }) {
-  const client = useApiClient();
   const user = useSession().data?.user ?? null;
-  const [previewFile, setPreviewFile] = useState<{ file: FileInfo; kind: MeshKind } | null>(
-    null
-  );
-  const [viewerError, setViewerError] = useState<string | null>(null);
-  const LazyViewer = lazyViewer(loadViewer);
+  const overlay = useOverlay();
+  const { target, close } = overlay;
+  const media = orderMedia(model.files, model.cover_file_id);
 
-  const handlePreview = (file: FileInfo) => {
-    const kind = meshKindFor(file.rel_path);
-    if (!kind) return;
-    setViewerError(null);
-    setPreviewFile({ file, kind });
-  };
+  const meshFile =
+    target?.kind === "mesh" ? model.files.find((f) => f.id === target.fileId) : undefined;
+  const meshKind = meshFile ? meshKindFor(meshFile.rel_path) : null;
+
+  // A rescan can remove what the overlay shows; close it rather than stay blank.
+  const nothingToShow =
+    target !== null && (target.kind === "mesh" ? meshKind === null : media.length === 0);
+  useEffect(() => {
+    if (nothingToShow) close();
+  }, [nothingToShow, close]);
 
   return (
     <div className="detail-layout">
       <div className="stack">
-        {previewFile ? (
-          <div className="stack" style={{ gap: 8 }}>
-            <div className="stage">
-              {viewerError ? (
-                <div className="alert-error" role="alert" style={{ margin: 16 }}>
-                  {viewerError}
-                </div>
-              ) : (
-                <ViewerErrorBoundary onError={setViewerError}>
-                  <Suspense
-                    fallback={
-                      <div className="viewer-overlay" role="status">
-                        <span className="mono">Loading 3D viewer…</span>
-                      </div>
-                    }
-                  >
-                    {/* eslint-disable-next-line react-hooks/static-components -- lazyViewer caches one component per loader, so its identity is stable across renders */}
-                    <LazyViewer
-                      key={previewFile.file.id}
-                      url={client.url(`/api/files/${previewFile.file.id}`, { inline: 1 })}
-                      kind={previewFile.kind}
-                      onError={setViewerError}
-                    />
-                  </Suspense>
-                </ViewerErrorBoundary>
-              )}
-              <span className="stage-tag">{previewFile.file.rel_path}</span>
-            </div>
-            <div className="row">
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewFile(null);
-                  setViewerError(null);
-                }}
-              >
-                Close 3D preview
-              </button>
-            </div>
-          </div>
-        ) : (
-          <Gallery
-            modelId={model.id}
-            media={orderMedia(model.files, model.cover_file_id)}
-            coverFileId={model.cover_file_id}
-            canSetCover={user?.is_admin === true}
-          />
-        )}
+        <Gallery
+          modelId={model.id}
+          media={media}
+          coverFileId={model.cover_file_id}
+          canSetCover={user?.is_admin === true}
+          expanded={target?.kind === "media"}
+          onExpand={() => overlay.show({ kind: "media" })}
+          onCollapse={close}
+        />
+        <Overlay open={meshKind !== null} title={meshFile?.rel_path ?? ""} onClose={close}>
+          {meshFile && meshKind && (
+            <MeshPreview
+              key={meshFile.id}
+              file={meshFile}
+              kind={meshKind}
+              loadViewer={loadViewer}
+            />
+          )}
+        </Overlay>
       </div>
 
       <div className="stack" style={{ gap: 16 }}>
@@ -180,8 +109,7 @@ function DetailsBody({
           modelId={model.id}
           files={model.files}
           previewMaxMb={previewMaxMb}
-          activeFileId={previewFile?.file.id ?? null}
-          onPreview={handlePreview}
+          onPreview={(file) => overlay.show({ kind: "mesh", fileId: file.id })}
         />
       </div>
     </div>

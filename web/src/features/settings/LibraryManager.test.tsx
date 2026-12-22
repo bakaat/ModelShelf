@@ -44,9 +44,69 @@ function renderManager() {
   );
 }
 
+const GB = 1024 ** 3;
+
+/** Answers GETs; each list hands out its next item per call, then repeats the last. */
+function stubGets(libraries: Library[][], scanStatus: unknown[] = [{ running: false }]) {
+  const next = <T,>(list: T[]): T => (list.length > 1 ? (list.shift() as T) : list[0]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async (url: string) => {
+      const body =
+        url === "/api/libraries"
+          ? { libraries: next(libraries) }
+          : url === "/api/scan/status"
+            ? next(scanStatus)
+            : {};
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    })
+  );
+}
+
 describe("LibraryManager", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("shows each active library's size and the whole collection", async () => {
+    const [active, removed] = sampleLibraries;
+    stubGets([
+      [
+        { ...active, total_size: 10 * GB },
+        { ...active, id: 3, label: "Minis", model_count: 5, total_size: 2.5 * GB },
+        { ...removed, total_size: 100 * GB },
+      ],
+    ]);
+    renderManager();
+    expect(await screen.findByText("42 models · 10.0 GB")).toBeInTheDocument();
+    expect(screen.getByText("5 models · 2.5 GB")).toBeInTheDocument();
+    expect(screen.getByText("Whole collection: 47 models · 12.5 GB")).toBeInTheDocument();
+  });
+
+  it("hides sizes when the api does not send them", async () => {
+    stubGets([sampleLibraries]);
+    renderManager();
+    expect(await screen.findByText("42 models")).toBeInTheDocument();
+    expect(screen.queryByText(/Whole collection/)).toBeNull();
+  });
+
+  it("refreshes sizes when a scan finishes", async () => {
+    const [active] = sampleLibraries;
+    stubGets(
+      [[{ ...active, total_size: GB }], [{ ...active, total_size: 2 * GB }]],
+      [
+        { id: 1, running: true },
+        { id: 1, running: false },
+      ]
+    );
+    renderManager();
+    expect(await screen.findByText("42 models · 1.0 GB")).toBeInTheDocument();
+    expect(
+      await screen.findByText("42 models · 2.0 GB", {}, { timeout: 4000 })
+    ).toBeInTheDocument();
   });
 
   it("handles Remove, Remove and delete data confirmation, and Re-add under Removed", async () => {
