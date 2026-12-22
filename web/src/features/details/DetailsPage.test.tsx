@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect, type ComponentType } from "react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientProvider } from "../../api/context";
+import { queryKeys } from "../../api/hooks";
 import { adminUser, sessionJson, standardUser } from "../../test/session";
+import type { ModelViewerProps } from "../viewer/ModelViewer";
 import { DetailsPage } from "./DetailsPage";
 
 const sampleDetail = {
@@ -266,6 +269,97 @@ describe("DetailsPage", () => {
       expect(screen.getByLabelText(/Add tag/i)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^Rename$/i })).toBeInTheDocument();
     });
+  });
+});
+
+describe("DetailsPage 3D preview", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const [stl, cover] = sampleDetail.files;
+  const twoStls = {
+    ...sampleDetail,
+    files: [{ ...stl, rel_path: "bad.stl" }, { ...stl, id: 22, rel_path: "good.stl" }, cover],
+  };
+
+  function Viewer({ url }: ModelViewerProps) {
+    return <div data-testid="mock-viewer">{url}</div>;
+  }
+
+  function renderDetail(detail: unknown, viewer: ComponentType<ModelViewerProps> = Viewer) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url === "/api/session") return sessionJson(null);
+        const body = url === "/api/models/3" ? detail : {};
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      })
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const loadViewer = async () => ({ default: viewer });
+    render(
+      <QueryClientProvider client={qc}>
+        <ApiClientProvider initialBase="">
+          <MemoryRouter initialEntries={["/", "/models/3"]} initialIndex={1}>
+            <Routes>
+              <Route path="/" element={<p>list</p>} />
+              <Route path="/models/:id" element={<DetailsPage loadViewer={loadViewer} />} />
+            </Routes>
+          </MemoryRouter>
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    return { qc, user: userEvent.setup() };
+  }
+
+  const dialog = (name: string) => screen.findByRole("dialog", { name });
+
+  it("opens in the overlay and keeps the gallery", async () => {
+    const { user } = renderDetail(sampleDetail);
+    await user.click(await screen.findByRole("button", { name: "Preview" }));
+    const box = await dialog("dragon.stl");
+    expect(await within(box).findByTestId("mock-viewer")).toBeInTheDocument();
+    expect(document.querySelector(".stage img")).toBeInTheDocument();
+    await user.click(within(box).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("mock-viewer")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Articulated Dragon")).toBeInTheDocument();
+  });
+
+  it("does not carry a failed preview's error into the next one", async () => {
+    function BadFirst({ url, onError }: ModelViewerProps) {
+      useEffect(() => {
+        if (url.includes("/files/20")) onError("Bad mesh");
+      }, [url, onError]);
+      return <div data-testid="mock-viewer">{url}</div>;
+    }
+    const { user } = renderDetail(twoStls, BadFirst);
+    const [bad, good] = await screen.findAllByRole("button", { name: "Preview" });
+    await user.click(bad);
+    const box = await dialog("bad.stl");
+    expect(await within(box).findByRole("alert")).toHaveTextContent("Bad mesh");
+    await user.click(within(box).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(good);
+    expect(await within(await dialog("good.stl")).findByTestId("mock-viewer")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("closes when the previewed file disappears", async () => {
+    const { qc, user } = renderDetail(sampleDetail);
+    await user.click(await screen.findByRole("button", { name: "Preview" }));
+    await dialog("dragon.stl");
+    act(() => {
+      qc.setQueryData(queryKeys.model(3), { ...sampleDetail, files: [cover] });
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The history entry is gone too: one step back is the list.
+    await user.click(screen.getByRole("link", { name: "← Back to catalogue" }));
+    expect(await screen.findByText("list")).toBeInTheDocument();
   });
 });
 

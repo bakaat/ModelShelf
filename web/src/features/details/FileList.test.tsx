@@ -44,7 +44,6 @@ describe("FileList", () => {
             modelId={42}
             files={files}
             previewMaxMb={150}
-            activeFileId={null}
             onPreview={onPreview}
           />
         </ApiClientProvider>
@@ -96,7 +95,7 @@ describe("FileList", () => {
     return (
       <QueryClientProvider client={new QueryClient()}>
         <ApiClientProvider initialBase="https://api.lan">
-          <FileList key={modelId} modelId={modelId} files={list} previewMaxMb={150} activeFileId={null} onPreview={vi.fn()} />
+          <FileList key={modelId} modelId={modelId} files={list} previewMaxMb={150} onPreview={vi.fn()} />
         </ApiClientProvider>
       </QueryClientProvider>
     );
@@ -128,14 +127,14 @@ describe("FileList", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Current folder: /");
   });
 
-  it("opens a subfolder without preview, zips it, and goes back up", async () => {
+  it("opens a subfolder, zips it, and goes back up", async () => {
     const user = userEvent.setup();
     render(renderList(tree));
     await user.click(screen.getByRole("button", { name: "Open folder parts" }));
 
     const row = screen.getByText("wing.stl").closest(".file-row") as HTMLElement;
     expect(within(row).getByRole("link", { name: "Download" })).toHaveAttribute("href", "https://api.lan/api/files/2");
-    expect(within(row).queryByRole("button", { name: /Preview/ })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Preview" })).toBeEnabled();
     expect(screen.getByRole("status")).toHaveTextContent("Current folder: /parts");
     expect(folderLink().getAttribute("href")).toMatch(/\/api\/models\/42\/download\?folder=parts$/);
     expect(screen.getByRole("link", { name: "Download all files" })).toHaveAttribute(
@@ -151,6 +150,24 @@ describe("FileList", () => {
     await user.click(screen.getByRole("button", { name: "Up to model root" }));
     expect(screen.getByText("a.stl")).toBeInTheDocument();
     expect(folderLink().getAttribute("href")).toMatch(/\?folder=\.$/);
+  });
+
+  it("offers the same preview states in a subfolder", async () => {
+    const user = userEvent.setup();
+    const onPreview = vi.fn();
+    const nested = files.map((f) => ({ ...f, rel_path: `parts/${f.rel_path}` }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiClientProvider initialBase="https://api.lan">
+          <FileList modelId={42} files={nested} previewMaxMb={150} onPreview={onPreview} />
+        </ApiClientProvider>
+      </QueryClientProvider>
+    );
+    await user.click(screen.getByRole("button", { name: "Open folder parts" }));
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(onPreview).toHaveBeenCalledWith(nested[0]);
+    expect(screen.getByRole("button", { name: "Too large" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "No preview" })).toBeDisabled();
   });
 
   it("URL-encodes folder names", async () => {

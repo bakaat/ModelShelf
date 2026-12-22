@@ -1031,6 +1031,8 @@ button.stage-cover:hover,
   overflow: hidden;
 }
 
+/* Out of flow, so content never sizes the body and the 3D canvas can shrink. */
+.overlay-body > .mesh-preview,
 .overlay-body > img,
 .overlay-body > video {
   position: absolute;
