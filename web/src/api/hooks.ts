@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useApiClient } from "./context";
 import type {
@@ -76,13 +77,45 @@ export function useMounts(path: string, enabled = true) {
   });
 }
 
-export function useScanStatus() {
+export function useScanStatus(enabled = true) {
   const client = useApiClient();
   return useQuery({
     queryKey: queryKeys.scanStatus(),
     queryFn: () => client.get<ScanStatus>("/api/scan/status"),
     refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+    enabled,
   });
+}
+
+/** onFinished must be stable between renders. */
+export function useRefreshAfterScan(onFinished?: () => void, enabled = true): void {
+  const qc = useQueryClient();
+  const scanStatus = useScanStatus(enabled);
+  const wasRunning = useRef(false);
+  const lastCompletedScanId = useRef<number | null>(null);
+  const running = Boolean(scanStatus.data?.running);
+  const scanId = scanStatus.data?.id ?? null;
+
+  // Refresh catalogue lists whenever a running scan completes or a new completed scan ID appears.
+  useEffect(() => {
+    const finished = !running && scanId !== null;
+    const sawNewCompletion =
+      finished &&
+      lastCompletedScanId.current !== null &&
+      lastCompletedScanId.current !== scanId;
+    if ((wasRunning.current && !running) || sawNewCompletion) {
+      onFinished?.();
+      void qc.invalidateQueries({ queryKey: ["models"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.folders() });
+      void qc.invalidateQueries({ queryKey: queryKeys.tags() });
+      void qc.invalidateQueries({ queryKey: queryKeys.missing() });
+      void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
+    }
+    if (finished) {
+      lastCompletedScanId.current = scanId;
+    }
+    wasRunning.current = running;
+  }, [running, scanId, qc, onFinished]);
 }
 
 export function useModels(q: ListModelsQuery, enabled = true) {

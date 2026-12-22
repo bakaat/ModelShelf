@@ -1,8 +1,14 @@
 import { Brand } from "../../ui/Brand";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../../api/client";
-import { queryKeys, useScanStatus, useSession, useStartScan } from "../../api/hooks";
+import {
+  queryKeys,
+  useRefreshAfterScan,
+  useScanStatus,
+  useSession,
+  useStartScan,
+} from "../../api/hooks";
 import { AccountControl } from "../auth/AccountControl";
 
 export interface TopBarProps {
@@ -17,11 +23,8 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
   const isAdmin = Boolean(useSession().data?.user?.is_admin);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [draftSearch, setDraftSearch] = useState(search);
-  const wasRunning = useRef(false);
-  const lastCompletedScanId = useRef<number | null>(null);
 
   const running = Boolean(scanStatus.data?.running);
-  const scanId = scanStatus.data?.id ?? null;
 
   // Sync local search input when URL changes externally (e.g. Clear filters or Back).
   const [syncedSearch, setSyncedSearch] = useState(search);
@@ -39,26 +42,8 @@ export function TopBar({ search, onSearchChange }: TopBarProps) {
     return () => window.clearTimeout(handle);
   }, [draftSearch, search, onSearchChange]);
 
-  // Refresh catalogue lists whenever a running scan completes or a new completed scan ID appears.
-  useEffect(() => {
-    const finished = !running && scanId !== null;
-    const sawNewCompletion =
-      finished &&
-      lastCompletedScanId.current !== null &&
-      lastCompletedScanId.current !== scanId;
-    if ((wasRunning.current && !running) || sawNewCompletion) {
-      setScanMsg(null);
-      void qc.invalidateQueries({ queryKey: ["models"] });
-      void qc.invalidateQueries({ queryKey: queryKeys.folders() });
-      void qc.invalidateQueries({ queryKey: queryKeys.tags() });
-      void qc.invalidateQueries({ queryKey: queryKeys.missing() });
-      void qc.invalidateQueries({ queryKey: queryKeys.libraries() });
-    }
-    if (finished) {
-      lastCompletedScanId.current = scanId;
-    }
-    wasRunning.current = running;
-  }, [running, scanId, qc]);
+  const clearScanMsg = useCallback(() => setScanMsg(null), []);
+  useRefreshAfterScan(clearScanMsg);
 
   const handleRescan = async () => {
     setScanMsg(null);

@@ -4,11 +4,13 @@ import {
   useAddLibrary,
   useDeleteLibraryData,
   useLibraries,
+  useRefreshAfterScan,
   useRemoveLibrary,
   useRenameLibrary,
   useScanLibrary,
 } from "../../api/hooks";
 import type { DeleteCounts, Library } from "../../api/types";
+import { formatBytes } from "../../ui/format";
 import { FolderPicker } from "./FolderPicker";
 
 export interface WizardLibrary {
@@ -31,6 +33,11 @@ function defaultLabelFor(path: string): string {
 
 function pathsOverlap(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+/** "42 models · 18.3 GB"; the size is left out when unknown. */
+function modelsAndSize(models: number, size: number | undefined): string {
+  return size === undefined ? `${models} models` : `${models} models · ${formatBytes(size)}`;
 }
 
 export function formatLibraryError(err: unknown): string {
@@ -62,6 +69,8 @@ export function LibraryManager({
   const removeLibrary = useRemoveLibrary();
   const deleteLibraryData = useDeleteLibraryData();
   const scanLibrary = useScanLibrary();
+  // Settings has no TopBar, so counts and sizes are refreshed from here.
+  useRefreshAfterScan(undefined, mode === "settings");
 
   if (mode === "wizard") {
     const handleWizardPick = (path: string) => {
@@ -162,6 +171,7 @@ export function LibraryManager({
 
   const allLibs = librariesQuery.data ?? [];
   const activeLibs = allLibs.filter((l) => l.state === "active");
+  const sizesKnown = activeLibs.length > 0 && activeLibs.every((l) => l.total_size !== undefined);
   const removedLibs = allLibs.filter((l) => l.state === "removed");
 
   const handleAdd = async (path: string) => {
@@ -241,6 +251,15 @@ export function LibraryManager({
           {showPicker ? "Close folder picker" : "Add folder"}
         </button>
       </div>
+
+      {sizesKnown && (
+        <span className="mono muted" style={{ fontSize: 12 }}>
+          {`Whole collection: ${modelsAndSize(
+            activeLibs.reduce((n, l) => n + l.model_count, 0),
+            activeLibs.reduce((n, l) => n + (l.total_size ?? 0), 0)
+          )}`}
+        </span>
+      )}
 
       {error && (
         <div className="alert-error" role="alert">
@@ -358,7 +377,7 @@ export function LibraryManager({
               </span>
             </div>
             <span className="mono muted" style={{ fontSize: 12 }}>
-              {lib.model_count} models
+              {modelsAndSize(lib.model_count, lib.total_size)}
             </span>
           </div>
 
