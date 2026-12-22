@@ -617,7 +617,8 @@ select.input {
   }
 }
 
-html:has(dialog.filter-panel[open]) {
+html:has(dialog.filter-panel[open]),
+html:has(dialog.overlay[open]) {
   overflow: hidden;
 }
 
@@ -930,6 +931,73 @@ button.stage-cover:hover {
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--bg) 75%, transparent);
+}
+
+/* Full-window view for gallery media and 3D previews (native modal <dialog>). */
+.overlay {
+  margin: 0;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.overlay[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: env(safe-area-inset-top) calc(6px + env(safe-area-inset-right)) 0
+    calc(16px + env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+}
+
+.overlay-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overlay-counter {
+  flex: none;
+  color: var(--muted);
+}
+
+.overlay-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.overlay-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
 }
 
 .strip {
