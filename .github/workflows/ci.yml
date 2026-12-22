@@ -1,18 +1,22 @@
 name: CI
 
 # One pipeline: gates and image builds (no push) on every push to main and
-# every PR. A published GitHub Release vX.Y.Z is the only thing that
-# publishes images; pushing a tag alone triggers nothing.
+# every PR. When main carries a dated top CHANGELOG entry that has no tag yet,
+# the run also publishes the images and then creates the tag and GitHub
+# Release vX.Y.Z (see scripts/release-tag.sh). Nothing else publishes.
 on:
   push:
     branches: [main]
   pull_request:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Runs on main go one at a time, so a second merge can't release the same
+# version while the first is still publishing. PR runs don't wait.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
 
 jobs:
   gates:
@@ -65,7 +69,7 @@ jobs:
 
       - name: Validate shell scripts, Compose config, and Unraid XML
         run: |
-          sh -n api/docker/entrypoint.sh web/docker/40-config-js.sh scripts/check-version.sh scripts/release-prep.sh
+          sh -n api/docker/entrypoint.sh web/docker/40-config-js.sh scripts/check-version.sh scripts/release-prep.sh scripts/release-tag.sh
           DB_PASSWORD=ci-check LIBRARIES_PATH=/tmp docker compose -f deploy/docker-compose.yml config -q
           python3 -c 'import sys, xml.etree.ElementTree as ET; [ET.parse(p) for p in sys.argv[1:]]' deploy/unraid/*.xml
 
@@ -141,28 +145,23 @@ jobs:
           docker logs web 2>&1 || true
           docker logs api 2>&1 || true
 
-  # A release's tag must match web/package.json and a dated CHANGELOG entry,
-  # and point at a commit on main, before anything is published.
+  # Decides whether this commit on main is a release. The tag is empty when not.
   release-check:
-    if: github.event_name == 'release'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Check version and branch
-        env:
-          TAG: ${{ github.event.release.tag_name }}
+      - name: Find the version to release
+        id: check
         run: |
-          ./scripts/check-version.sh "$TAG"
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "release-check: $TAG is not on main" >&2
-            exit 1
-          fi
+          tag=$(./scripts/release-tag.sh)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: [gates, images, release-check]
-    if: github.event_name == 'release'
+    if: needs.release-check.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -173,6 +172,12 @@ jobs:
         name: [api, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Re-running an old run must not overwrite a version released since.
+      - name: Check the version is still unreleased
+        env:
+          TAG: ${{ needs.release-check.outputs.tag }}
+        run: test "$(./scripts/release-tag.sh)" = "$TAG"
 
       - name: Lowercase repository owner for GHCR
         env:
@@ -198,9 +203,9 @@ jobs:
           flavor: latest=false
           # Pre-releases get only their full version, never X.Y or latest.
           tags: |
-            type=semver,pattern={{version}},value=${{ github.event.release.tag_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }}
-            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{version}},value=${{ needs.release-check.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-check.outputs.tag }}
+            type=raw,value=latest,enable=${{ !contains(needs.release-check.outputs.tag, '-') }}
 
       - name: Build and push ${{ matrix.name }} image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -212,14 +217,13 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ github.event.release.tag_name }}
+            VERSION=${{ needs.release-check.outputs.tag }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
-  # Fills an empty release description with the version's CHANGELOG entry.
-  release-notes:
-    needs: [publish]
-    if: github.event_name == 'release' && github.event.release.body == ''
+  # Last, so a failed build or push leaves no tag or release behind.
+  release:
+    needs: [release-check, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -228,7 +232,7 @@ jobs:
 
       - name: Extract release notes
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.release-check.outputs.tag }}
         run: |
           version="${TAG#v}"
           awk -v v="$version" '
@@ -239,8 +243,12 @@ jobs:
           ' CHANGELOG.md > release-notes.md
           test -s release-notes.md
 
-      - name: Set release notes
+      - name: Create tag and release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release edit "$TAG" --notes-file release-notes.md
+          TAG: ${{ needs.release-check.outputs.tag }}
+        run: |
+          prerelease=false
+          case "$TAG" in *-*) prerelease=true ;; esac
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file release-notes.md --prerelease="$prerelease"
