@@ -431,6 +431,7 @@ type libraryJSON struct {
 	LastStatus string     `json:"last_status"` // ok|unreachable|never
 	LastScanAt *time.Time `json:"last_scan_at"`
 	ModelCount int        `json:"model_count"`
+	TotalSize  int64      `json:"total_size"` // bytes, present models only
 	CreatedAt  time.Time  `json:"created_at"`
 	RemovedAt  *time.Time `json:"removed_at"`
 }
@@ -443,7 +444,7 @@ func (s *server) libraryJSON(l store.Library) libraryJSON {
 	return libraryJSON{
 		ID: l.ID, Path: l.Path, RelPath: s.relPath(l.Path), Label: l.Label, State: l.State,
 		LastStatus: l.LastStatus, LastScanAt: l.LastScanAt, ModelCount: l.ModelCount,
-		CreatedAt: l.CreatedAt, RemovedAt: l.RemovedAt,
+		TotalSize: l.TotalSize, CreatedAt: l.CreatedAt, RemovedAt: l.RemovedAt,
 	}
 }
 

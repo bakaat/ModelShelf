@@ -118,6 +118,24 @@ func TestSetupFlow(t *testing.T) {
 	wantStatus(t, e.doAnon(t, "POST", "/api/setup", map[string]any{"libraries": libs, "owner": owner}), http.StatusConflict, "conflict")
 }
 
+func TestLibrariesTotalSize(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	lib, err := e.d.Store.AddLibrary(ctx, filepath.Join(e.base, "prints"), "Prints")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `insert into models (root_id, rel_path, dir_name, total_size)
+		values ($1, 'dragon', 'dragon', 2048)`, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do(t, "GET", "/api/libraries", nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	if body := rec.Body.String(); !strings.Contains(body, `"total_size":2048`) {
+		t.Fatalf("no total_size in %s", body)
+	}
+}
+
 func TestSettingsNeverLeaksPassword(t *testing.T) {
 	e := newEnv(t, nil)
 	for _, p := range []string{"/api/settings", "/api/health", "/api/setup"} {
