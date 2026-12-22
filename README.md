@@ -13,8 +13,8 @@ Self-hosted, read-only catalogue and browser for 3D-printing model libraries (ST
 
 - **Strictly read-only on your model folders:** Model Shelf never modifies, renames, or deletes anything under your libraries or `MOUNT_BASE`. Only `DATA_PATH` (thumbnail cache) is writable.
 - **No path exposure:** Files are addressed by database ID only; symlinks are never followed.
-- **Browser-friendly 3D preview & downloads:** Lazy-loaded Three.js STL/OBJ preview (with a configurable size guard), HTTP `Range` support, and streaming uncompressed `.zip` download of whole model folders.
-- **Media preview:** The details page plays `.mp4`, `.m4v`, `.webm` and `.mov` videos next to the model's images (videos first, then the cover, then the other images). Videos stream with `Range` requests and are never thumbnailed. The frame button on an image makes it the model's cover; rescans keep that choice. The Left and Right arrow keys step through the media.
+- **Browser-friendly 3D preview & downloads:** Lazy-loaded Three.js STL/OBJ preview (with a configurable size guard) for files in any folder, shown over the whole window, HTTP `Range` support, and streaming uncompressed `.zip` download of whole model folders.
+- **Media preview:** The details page plays `.mp4`, `.m4v`, `.webm` and `.mov` videos next to the model's images (videos first, then the cover, then the other images). Videos stream with `Range` requests and are never thumbnailed. The frame button on an image makes it the model's cover; rescans keep that choice. The previous and next buttons, or the Left and Right arrow keys, step through the media. Click a picture, or the expand button, for a large view.
 - **Model detection:** A folder that directly holds `.stl`, `.obj` or `.zip` files is a model; everything beneath it belongs to it. Generic subfolders (`Dragon/files/*.stl`) are promoted to their parent model: by exact name (`MODEL_SUBDIR_NAMES`) or, since 0.4.1, by name fragment (`MODEL_SUBDIR_CONTAINS`, e.g. `support` merges `model_x/model_x_pre_supported_stl` and `model_x/model_x_no_supports` into `model_x`). Both lists are in **Settings → Scanning**; changes apply at the next scan.
 - **Folder browser:** The Files section opens on the model root and lists its files and subfolders; click a subfolder to open it, **Up** to go back. **Download current folder** zips the files in view, **Download all files** zips every model file. Zips and the list leave out images and videos, which appear in the preview box.
 - **Phone-friendly filters:** On narrow screens the header and a one-line **Filters** summary stay at the top; tap it to open the folder, printed, tag and status filters in a slide-in panel. The back gesture closes it.
@@ -119,7 +119,7 @@ Copy [`deploy/docker-compose.yml`](deploy/docker-compose.yml) into a new Compose
 
 ## Choosing libraries
 
-Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/libraries`), then open **Setup** (first run) or **Settings → Libraries** to pick which folders to index. Libraries cannot overlap. Removing a library hides its models while preserving tags, printed records, and custom names; **Remove and delete data** permanently removes those database records after confirming exact counts (disk files are never touched).
+Mount one or more host/NAS directories read-only anywhere under `MOUNT_BASE` (`/libraries`), then open **Setup** (first run) or **Settings → Libraries** to pick which folders to index. Settings shows the size of each library and of the whole collection, as of the last scan, without missing models. Libraries cannot overlap. Removing a library hides its models while preserving tags, printed records, and custom names; **Remove and delete data** permanently removes those database records after confirming exact counts (disk files are never touched).
 
 ---
 
