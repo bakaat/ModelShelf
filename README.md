@@ -191,14 +191,14 @@ cd web && npm run build
 
 ## Releasing
 
-A published GitHub Release `vX.Y.Z` (Semantic Versioning) is the release; nothing else publishes images. `web/package.json` and the top `CHANGELOG.md` entry must carry the same number; `make gates` checks that they match.
+Merging to `main` releases a version when the top `CHANGELOG.md` entry has a date and its tag `vX.Y.Z` (Semantic Versioning) does not exist yet. `web/package.json` must carry the same number; `make gates` checks that they match.
 
-1. On `main`, run `make release-prep`. It turns the top entry `## [X.Y.Z] — Unreleased` into today's date, checks it against `web/package.json`, and commits `CHANGELOG.md`.
-2. Push `main`.
-3. On GitHub, create a release: new tag `vX.Y.Z` on `main`, title `vX.Y.Z`. Leave the description empty to use the CHANGELOG entry. Publish it.
-4. CI checks the tag against both files and that it is on `main`, runs the gates, publishes `ghcr.io/bakaat/modelshelf-{api,web}` as `X.Y.Z`, `X.Y` and `latest` (a pre-release gets only `X.Y.Z`), and fills an empty release description from the CHANGELOG entry.
+1. In the pull request, bump `web/package.json` and write the top entry as `## [X.Y.Z] — YYYY-MM-DD`.
+2. Merge it. CI runs the gates, publishes `ghcr.io/bakaat/modelshelf-{api,web}` as `X.Y.Z`, `X.Y` and `latest` (a pre-release such as `X.Y.Z-rc.1` gets only its full version), then creates the tag and the GitHub Release with the CHANGELOG entry as its description.
 
-If the check fails, nothing is published: delete the release and its tag, fix, and publish again. Pushes to `main` and pull requests only run the gates and test-build the images.
+To merge without releasing, write the entry as `## [X.Y.Z] — Unreleased`. When it is time to release, `make release-prep` puts today's date on it and commits `CHANGELOG.md`; get that commit onto `main`.
+
+If a run fails before the last step, there is no tag to clean up: re-run the failed jobs, or merge a fix. If only the last step fails, the images are already out: re-run it, or create the release `vX.Y.Z` on that commit by hand. A tag or release created by hand publishes no images.
 
 Start the next entry as `## [X.Y+1.0] — Unreleased` and bump `web/package.json` to match (`cd web && npm version X.Y+1.0 --no-git-tag-version`).
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prepares a release: dates the top CHANGELOG entry (`## [X.Y.Z] — Unreleased`
 # becomes today's date), checks it against web/package.json, and commits
-# CHANGELOG.md alone. Then push and publish the GitHub Release vX.Y.Z.
+# CHANGELOG.md alone. Once that commit is on main, CI releases vX.Y.Z.
 #
 #   scripts/release-prep.sh          (or: make release-prep)
 set -eu
@@ -32,4 +32,4 @@ rm -f "$tmp"
 ./scripts/check-version.sh "v$version"
 git commit -m "docs: date the $version changelog entry" -- CHANGELOG.md
 
-echo "release-prep: next, push and publish the GitHub Release v$version on main"
+echo "release-prep: once this commit is on main, CI releases v$version"
