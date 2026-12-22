@@ -880,9 +880,16 @@ tr:last-child td {
   padding: 3px 8px;
   border-radius: 4px;
   border: 1px solid var(--line);
+  /* Clear of the round buttons in the right corners. */
+  max-width: calc(100% - 60px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.stage-cover {
+.stage-cover,
+.stage-expand,
+.media-step {
   position: absolute;
   top: 10px;
   right: 10px;
@@ -901,8 +908,31 @@ tr:last-child td {
   color: var(--accent);
 }
 
-button.stage-cover:hover {
+button.stage-cover:hover,
+.stage-expand:hover,
+.media-step:hover {
   color: var(--accent);
+}
+
+.stage-expand {
+  top: auto;
+  bottom: 10px;
+}
+
+.stage-expand.top {
+  top: 10px;
+  bottom: auto;
+}
+
+.media-step {
+  top: calc(50% - 20px);
+  width: 40px;
+  height: 40px;
+}
+
+.media-step.prev {
+  left: 10px;
+  right: auto;
 }
 
 .stage-tag.top {
@@ -910,7 +940,8 @@ button.stage-cover:hover {
   top: 10px;
 }
 
-.stage video {
+.stage video,
+.overlay-body > video {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -998,6 +1029,12 @@ button.stage-cover:hover {
   display: grid;
   place-items: center;
   overflow: hidden;
+}
+
+.overlay-body > img,
+.overlay-body > video {
+  position: absolute;
+  inset: 0;
 }
 
 .strip {

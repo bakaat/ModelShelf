@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -312,6 +312,16 @@ describe("DetailsPage back to catalogue", () => {
     renderAt(["/?tags=dragon&page=2", "/models/3"]);
     await userEvent.setup().click(screen.getByRole("link", { name: "← Back to catalogue" }));
     expect(await screen.findByLabelText("where")).toHaveTextContent("/?tags=dragon&page=2");
+  });
+
+  it("back to catalogue is still one step after the large view was open", async () => {
+    renderAt(["/?tags=dragon", "/models/3"]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "View large" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("link", { name: "← Back to catalogue" }));
+    expect(await screen.findByLabelText("where")).toHaveTextContent("/?tags=dragon");
   });
 
   it("back to catalogue opens the catalogue on a first entry", async () => {

@@ -22,6 +22,7 @@ import { orderMedia } from "./media";
 import { PrintedSection } from "./PrintedSection";
 import { RenameField } from "./RenameField";
 import { TagEditor } from "./TagEditor";
+import { useOverlay } from "./useOverlay";
 
 type ViewerLoader = () => Promise<{ default: ComponentType<ModelViewerProps> }>;
 
@@ -74,6 +75,7 @@ function DetailsBody({
     null
   );
   const [viewerError, setViewerError] = useState<string | null>(null);
+  const overlay = useOverlay();
   const LazyViewer = lazyViewer(loadViewer);
 
   const handlePreview = (file: FileInfo) => {
@@ -132,6 +134,9 @@ function DetailsBody({
             media={orderMedia(model.files, model.cover_file_id)}
             coverFileId={model.cover_file_id}
             canSetCover={user?.is_admin === true}
+            expanded={overlay.target?.kind === "media"}
+            onExpand={() => overlay.show({ kind: "media" })}
+            onCollapse={overlay.close}
           />
         )}
       </div>
